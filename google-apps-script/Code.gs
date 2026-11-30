@@ -1,0 +1,727 @@
+/**
+ * ============================================================================
+ * 緯宸資料庫 - Google Apps Script 後端 API (Code.gs)
+ * ============================================================================
+ * 功能：
+ * 1. 一鍵初始化 Google Sheet 欄位與 Google Drive 檔案上傳資料夾 (setupDatabase)
+ * 2. 雙軌驗證：
+ *    - 管理員：Google 一鍵登入 (ID Token 驗證本人 Gmail) → 簽發長期憑證
+ *    - 訪客/夥伴：瀏覽密碼驗證 → 簽發唯讀憑證
+ * 3. 資料表 CRUD（支援前端直接新增 / 編輯 / 刪除，也相容直接編輯 Google Sheet）
+ * 4. Google Drive 檔案上傳與 Base64 代理讀取（突破瀏覽器 CORS，支援離線快取與 LINE 分享）
+ * 5. 單篇免密碼公開分享 API（憑隨機 shareToken 僅回傳單篇內容與所屬檔案）
+ * ============================================================================
+ */
+
+const SHEET_NAME = '資料表';
+const UPLOAD_FOLDER_NAME = '緯宸資料庫_檔案上傳區';
+const MAX_PROXY_BYTES = 20 * 1024 * 1024; // 單檔代理讀取上限 20MB
+
+const HEADERS = [
+  'id',           // A: 系統唯一編號
+  'title',        // B: 標題
+  'product',      // C: 產品名稱（例：DOUBLE X、益生菌、空氣清淨機）
+  'category',     // D: 分類（例：營養保健、美容保養、居家科技）
+  'contentType',  // E: 內容性質（見證案例、故事分享、產品資料、圖片DM、影片連結、常用表單）
+  'tags',         // F: 標籤（逗號分隔）
+  'summary',      // G: 故事 / 介紹文案 / 重點筆記
+  'images',       // H: 圖片連結（多張請用換行分隔，支援 Google Drive 連結或一般網址）
+  'pdfUrl',       // I: PDF 連結（Google Drive 連結或一般網址）
+  'videoUrl',     // J: 影片連結（YouTube / Google Drive / 其他）
+  'externalUrl',  // K: 其他參考連結
+  'featured',     // L: 精選置頂 (TRUE / FALSE)
+  'allowShare',   // M: 允許單篇公開分享 (TRUE / FALSE)
+  'shareToken',   // N: 單篇分享安全碼（系統自動產生）
+  'updatedAt'     // O: 最後更新時間 (ISO)
+];
+
+/**
+ * 【第一次安裝必跑一次】
+ * 請在 Apps Script 編輯器上方選擇「setupDatabase」並按下「執行」。
+ * 會自動建立資料表欄位、雲端硬碟上傳資料夾、以及預設設定值。
+ */
+function setupDatabase() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_NAME);
+  }
+
+  // 建立表頭
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(HEADERS);
+    const headerRange = sheet.getRange(1, 1, 1, HEADERS.length);
+    headerRange.setFontWeight('bold');
+    headerRange.setBackground('#0f2942');
+    headerRange.setFontColor('#ffffff');
+    sheet.setFrozenRows(1);
+
+    // 設定較好閱讀的欄寬
+    const widths = [160, 220, 140, 110, 110, 180, 320, 260, 220, 220, 180, 90, 100, 140, 180];
+    widths.forEach(function (w, idx) {
+      sheet.setColumnWidth(idx + 1, w);
+    });
+
+    // 寫入一筆歡迎範例資料
+    const now = new Date().toISOString();
+    sheet.appendRow([
+      generateId_(),
+      '歡迎使用緯宸資料庫（範例資料）',
+      'DOUBLE X 綜合營養片',
+      '營養保健',
+      '產品資料',
+      '基礎營養, 蔬果菁華, 範例',
+      '這是自動建立的範例資料！\n你可以直接在這個 Google Sheet 修改，或用管理員 Gmail 登入網站後進行新增、編輯與上傳圖片/PDF。',
+      '',
+      '',
+      '',
+      '',
+      true,
+      true,
+      generateToken_(12),
+      now
+    ]);
+  }
+
+  // 初始化指令碼屬性 (Script Properties)
+  const props = PropertiesService.getScriptProperties();
+
+  if (!props.getProperty('TOKEN_SECRET')) {
+    props.setProperty('TOKEN_SECRET', Utilities.getUuid() + '-' + generateToken_(24));
+  }
+
+  if (!props.getProperty('VIEW_PASSWORD')) {
+    props.setProperty('VIEW_PASSWORD', 'amway888');
+  }
+
+  if (!props.getProperty('ADMIN_EMAILS')) {
+    const ownerEmail = (Session.getActiveUser().getEmail() || Session.getEffectiveUser().getEmail() || '').trim().toLowerCase();
+    props.setProperty('ADMIN_EMAILS', ownerEmail);
+  }
+
+  if (!props.getProperty('DRIVE_FOLDER_ID')) {
+    const folders = DriveApp.getFoldersByName(UPLOAD_FOLDER_NAME);
+    const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(UPLOAD_FOLDER_NAME);
+    props.setProperty('DRIVE_FOLDER_ID', folder.getId());
+  }
+
+  Logger.log('✅ 緯宸資料庫初始化完成！');
+  Logger.log('管理員 Gmail (ADMIN_EMAILS): ' + props.getProperty('ADMIN_EMAILS'));
+  Logger.log('預設瀏覽密碼 (VIEW_PASSWORD): ' + props.getProperty('VIEW_PASSWORD'));
+  Logger.log('上傳資料夾 ID (DRIVE_FOLDER_ID): ' + props.getProperty('DRIVE_FOLDER_ID'));
+  Logger.log('提示：可至左側「專案設定 → 指令碼屬性」隨時修改密碼、管理員信箱或填入 GOOGLE_CLIENT_ID。');
+}
+
+/**
+ * GET 測試入口（在瀏覽器直接開部署網址可確認服務是否正常）
+ */
+function doGet(e) {
+  return jsonResponse_({
+    ok: true,
+    service: '緯宸資料庫 API',
+    version: '1.0.0',
+    timestamp: new Date().toISOString()
+  });
+}
+
+/**
+ * POST 主要 API 入口
+ * 前端使用 Content-Type: text/plain;charset=utf-8 傳送 JSON 字串以避免 CORS 預檢問題
+ */
+function doPost(e) {
+  try {
+    if (!e || !e.postData || !e.postData.contents) {
+      return jsonResponse_({ ok: false, error: '無效的請求內容' });
+    }
+    const req = JSON.parse(e.postData.contents);
+    const action = req.action;
+
+    switch (action) {
+      case 'authGoogle':
+        return handleAuthGoogle_(req);
+      case 'authPassword':
+        return handleAuthPassword_(req);
+      case 'verifySession':
+        return handleVerifySession_(req);
+      case 'listItems':
+        return handleListItems_(req);
+      case 'saveItem':
+        return handleSaveItem_(req);
+      case 'deleteItem':
+        return handleDeleteItem_(req);
+      case 'uploadFile':
+        return handleUploadFile_(req);
+      case 'getFile':
+        return handleGetFile_(req);
+      case 'getPublicItem':
+        return handleGetPublicItem_(req);
+      case 'getPublicFile':
+        return handleGetPublicFile_(req);
+      default:
+        return jsonResponse_({ ok: false, error: '未知的操作: ' + action });
+    }
+  } catch (err) {
+    return jsonResponse_({
+      ok: false,
+      error: err && err.message ? err.message : String(err)
+    });
+  }
+}
+
+/* ============================================================================
+ * 驗證與 Session 處理
+ * ============================================================================ */
+
+function handleAuthGoogle_(req) {
+  const idToken = (req.idToken || '').trim();
+  if (!idToken) {
+    return jsonResponse_({ ok: false, error: '缺少 Google 登入憑證' });
+  }
+
+  const verifyRes = UrlFetchApp.fetch(
+    'https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken),
+    { muteHttpExceptions: true }
+  );
+
+  if (verifyRes.getResponseCode() !== 200) {
+    return jsonResponse_({ ok: false, error: 'Google 登入驗證失敗或憑證已過期，請重試' });
+  }
+
+  const info = JSON.parse(verifyRes.getContentText());
+  const props = PropertiesService.getScriptProperties();
+
+  // 若後端有設定 GOOGLE_CLIENT_ID，額外驗證 aud 一致性
+  const expectedClientId = (props.getProperty('GOOGLE_CLIENT_ID') || '').trim();
+  if (expectedClientId && info.aud !== expectedClientId) {
+    return jsonResponse_({ ok: false, error: 'Google 用戶端 ID 不符' });
+  }
+
+  if (String(info.email_verified) !== 'true') {
+    return jsonResponse_({ ok: false, error: '此 Google 帳號信箱尚未驗證' });
+  }
+
+  const email = (info.email || '').trim().toLowerCase();
+  const allowedList = (props.getProperty('ADMIN_EMAILS') || '')
+    .split(/[,;\s]+/)
+    .map(function (s) { return s.trim().toLowerCase(); })
+    .filter(Boolean);
+
+  if (allowedList.indexOf(email) === -1) {
+    return jsonResponse_({
+      ok: false,
+      error: '帳號 ' + email + ' 沒有管理員權限，請改用訪客瀏覽密碼登入'
+    });
+  }
+
+  // 簽發 365 天長期有效管理員 Token
+  const exp = Date.now() + 365 * 24 * 60 * 60 * 1000;
+  const sessionToken = signToken_({
+    role: 'admin',
+    email: email,
+    name: info.name || email,
+    picture: info.picture || '',
+    exp: exp
+  });
+
+  return jsonResponse_({
+    ok: true,
+    token: sessionToken,
+    role: 'admin',
+    email: email,
+    name: info.name || email,
+    picture: info.picture || '',
+    exp: exp
+  });
+}
+
+function handleAuthPassword_(req) {
+  const password = String(req.password || '').trim();
+  const props = PropertiesService.getScriptProperties();
+  const viewPassword = (props.getProperty('VIEW_PASSWORD') || '').trim();
+
+  if (!viewPassword) {
+    return jsonResponse_({ ok: false, error: '系統尚未設定瀏覽密碼，請先執行 setupDatabase' });
+  }
+
+  if (password !== viewPassword) {
+    return jsonResponse_({ ok: false, error: '瀏覽密碼錯誤，請再確認一次' });
+  }
+
+  // 簽發 90 天有效訪客 Token
+  const exp = Date.now() + 90 * 24 * 60 * 60 * 1000;
+  const sessionToken = signToken_({
+    role: 'guest',
+    email: '',
+    name: '夥伴訪客',
+    exp: exp
+  });
+
+  return jsonResponse_({
+    ok: true,
+    token: sessionToken,
+    role: 'guest',
+    name: '夥伴訪客',
+    exp: exp
+  });
+}
+
+function handleVerifySession_(req) {
+  const session = verifyToken_(req.token);
+  if (!session) {
+    return jsonResponse_({ ok: false, error: '登入已過期，請重新登入' });
+  }
+  return jsonResponse_({
+    ok: true,
+    role: session.role,
+    email: session.email || '',
+    name: session.name || '',
+    picture: session.picture || '',
+    exp: session.exp
+  });
+}
+
+/* ============================================================================
+ * 資料表讀寫 CRUD
+ * ============================================================================ */
+
+function handleListItems_(req) {
+  const session = requireAuth_(req.token, false);
+  if (!session) return jsonResponse_({ ok: false, error: '未授權或登入已過期', code: 'UNAUTHORIZED' });
+
+  const sheet = getSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) {
+    return jsonResponse_({ ok: true, items: [], serverTime: new Date().toISOString() });
+  }
+
+  const values = sheet.getRange(2, 1, lastRow - 1, HEADERS.length).getValues();
+  const items = [];
+  let needsWriteBack = false;
+
+  for (var i = 0; i < values.length; i++) {
+    var row = values[i];
+    // 略過完全空白列
+    var hasContent = row.some(function (cell) { return String(cell || '').trim() !== ''; });
+    if (!hasContent) continue;
+
+    // 若使用者直接在 Google Sheet 新增列但忘記填 id 或 shareToken，自動補齊
+    if (!String(row[0] || '').trim()) {
+      row[0] = generateId_();
+      sheet.getRange(i + 2, 1).setValue(row[0]);
+      needsWriteBack = true;
+    }
+    if (!String(row[13] || '').trim()) {
+      row[13] = generateToken_(12);
+      sheet.getRange(i + 2, 14).setValue(row[13]);
+      needsWriteBack = true;
+    }
+    if (!String(row[14] || '').trim()) {
+      row[14] = new Date().toISOString();
+      sheet.getRange(i + 2, 15).setValue(row[14]);
+      needsWriteBack = true;
+    }
+
+    items.push(rowToItem_(row));
+  }
+
+  if (needsWriteBack) {
+    SpreadsheetApp.flush();
+  }
+
+  return jsonResponse_({
+    ok: true,
+    items: items,
+    serverTime: new Date().toISOString()
+  });
+}
+
+function handleSaveItem_(req) {
+  const session = requireAuth_(req.token, true);
+  if (!session) return jsonResponse_({ ok: false, error: '需要管理員權限才能編輯資料', code: 'FORBIDDEN' });
+
+  const input = req.item || {};
+  if (!String(input.title || '').trim()) {
+    return jsonResponse_({ ok: false, error: '標題為必填欄位' });
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const sheet = getSheet_();
+    const lastRow = sheet.getLastRow();
+    const now = new Date().toISOString();
+
+    let targetRowIndex = -1;
+    let existingShareToken = '';
+
+    if (input.id && lastRow > 1) {
+      const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+      for (var i = 0; i < ids.length; i++) {
+        if (String(ids[i][0]).trim() === String(input.id).trim()) {
+          targetRowIndex = i + 2;
+          existingShareToken = String(sheet.getRange(targetRowIndex, 14).getValue() || '').trim();
+          break;
+        }
+      }
+    }
+
+    const id = targetRowIndex !== -1 ? String(input.id).trim() : generateId_();
+    const shareToken = existingShareToken || generateToken_(12);
+    const imagesStr = Array.isArray(input.images)
+      ? input.images.map(function (s) { return String(s || '').trim(); }).filter(Boolean).join('\n')
+      : String(input.images || '').trim();
+
+    const tagsStr = Array.isArray(input.tags)
+      ? input.tags.map(function (s) { return String(s || '').trim(); }).filter(Boolean).join(', ')
+      : String(input.tags || '').trim();
+
+    const rowData = [
+      id,
+      String(input.title || '').trim(),
+      String(input.product || '').trim(),
+      String(input.category || '營養保健').trim(),
+      String(input.contentType || '產品資料').trim(),
+      tagsStr,
+      String(input.summary || '').trim(),
+      imagesStr,
+      String(input.pdfUrl || '').trim(),
+      String(input.videoUrl || '').trim(),
+      String(input.externalUrl || '').trim(),
+      Boolean(input.featured),
+      input.allowShare === false ? false : true,
+      shareToken,
+      now
+    ];
+
+    if (targetRowIndex !== -1) {
+      sheet.getRange(targetRowIndex, 1, 1, HEADERS.length).setValues([rowData]);
+    } else {
+      sheet.appendRow(rowData);
+    }
+
+    return jsonResponse_({
+      ok: true,
+      item: rowToItem_(rowData)
+    });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleDeleteItem_(req) {
+  const session = requireAuth_(req.token, true);
+  if (!session) return jsonResponse_({ ok: false, error: '需要管理員權限才能刪除資料', code: 'FORBIDDEN' });
+
+  const id = String(req.id || '').trim();
+  if (!id) return jsonResponse_({ ok: false, error: '缺少資料 ID' });
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const sheet = getSheet_();
+    const lastRow = sheet.getLastRow();
+    if (lastRow <= 1) return jsonResponse_({ ok: false, error: '找不到該筆資料' });
+
+    const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+    for (var i = 0; i < ids.length; i++) {
+      if (String(ids[i][0]).trim() === id) {
+        sheet.deleteRow(i + 2);
+        return jsonResponse_({ ok: true, id: id });
+      }
+    }
+    return jsonResponse_({ ok: false, error: '找不到該筆資料' });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ============================================================================
+ * Google Drive 檔案上傳與離線代理讀取
+ * ============================================================================ */
+
+function handleUploadFile_(req) {
+  const session = requireAuth_(req.token, true);
+  if (!session) return jsonResponse_({ ok: false, error: '需要管理員權限才能上傳檔案', code: 'FORBIDDEN' });
+
+  const base64 = String(req.base64 || '').trim();
+  const mimeType = String(req.mimeType || 'application/octet-stream').trim();
+  const fileName = String(req.fileName || ('upload_' + Date.now())).trim();
+
+  if (!base64) return jsonResponse_({ ok: false, error: '缺少檔案內容' });
+
+  const props = PropertiesService.getScriptProperties();
+  const folderId = props.getProperty('DRIVE_FOLDER_ID');
+  let folder;
+  if (folderId) {
+    try {
+      folder = DriveApp.getFolderById(folderId);
+    } catch (e) {
+      folder = DriveApp.createFolder(UPLOAD_FOLDER_NAME);
+      props.setProperty('DRIVE_FOLDER_ID', folder.getId());
+    }
+  } else {
+    folder = DriveApp.createFolder(UPLOAD_FOLDER_NAME);
+    props.setProperty('DRIVE_FOLDER_ID', folder.getId());
+  }
+
+  const bytes = Utilities.base64Decode(base64);
+  if (bytes.length > MAX_PROXY_BYTES) {
+    return jsonResponse_({ ok: false, error: '檔案超過大小上限 (20MB)' });
+  }
+
+  const blob = Utilities.newBlob(bytes, mimeType, fileName);
+  const file = folder.createFile(blob);
+
+  // 設為知道連結的使用者可檢視（方便直接點開或分享）
+  try {
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (e) {
+    // 若網域原則限制外部共享，仍可透過本 API 代理讀取
+  }
+
+  const fileId = file.getId();
+  return jsonResponse_({
+    ok: true,
+    fileId: fileId,
+    driveUrl: 'https://drive.google.com/file/d/' + fileId + '/view',
+    fileName: file.getName(),
+    mimeType: file.getMimeType(),
+    size: file.getSize()
+  });
+}
+
+function handleGetFile_(req) {
+  const session = requireAuth_(req.token, false);
+  if (!session) return jsonResponse_({ ok: false, error: '未授權或登入已過期', code: 'UNAUTHORIZED' });
+
+  const fileId = extractDriveId_(req.fileId || req.url || '');
+  if (!fileId) return jsonResponse_({ ok: false, error: '無效的 Google Drive 檔案 ID' });
+
+  return readDriveFileAsBase64_(fileId);
+}
+
+/* ============================================================================
+ * 單篇免密碼公開分享 API
+ * ============================================================================ */
+
+function handleGetPublicItem_(req) {
+  const id = String(req.id || '').trim();
+  const shareToken = String(req.shareToken || '').trim();
+  if (!id || !shareToken) {
+    return jsonResponse_({ ok: false, error: '分享連結不完整或已失效' });
+  }
+
+  const item = findPublicItem_(id, shareToken);
+  if (!item) {
+    return jsonResponse_({ ok: false, error: '此分享頁面不存在或已關閉公開分享' });
+  }
+
+  return jsonResponse_({ ok: true, item: item });
+}
+
+function handleGetPublicFile_(req) {
+  const id = String(req.id || '').trim();
+  const shareToken = String(req.shareToken || '').trim();
+  const targetFileId = extractDriveId_(req.fileId || req.url || '');
+
+  if (!id || !shareToken || !targetFileId) {
+    return jsonResponse_({ ok: false, error: '無效的公開檔案請求' });
+  }
+
+  const item = findPublicItem_(id, shareToken);
+  if (!item) {
+    return jsonResponse_({ ok: false, error: '此分享頁面已失效' });
+  }
+
+  // 嚴格檢查：只允許讀取「該單篇資料所屬」的圖片或 PDF，防止越權讀取其他檔案
+  const allowedIds = [];
+  (item.images || []).forEach(function (u) {
+    const fid = extractDriveId_(u);
+    if (fid) allowedIds.push(fid);
+  });
+  const pdfFid = extractDriveId_(item.pdfUrl || '');
+  if (pdfFid) allowedIds.push(pdfFid);
+
+  if (allowedIds.indexOf(targetFileId) === -1) {
+    return jsonResponse_({ ok: false, error: '無權讀取此檔案' });
+  }
+
+  return readDriveFileAsBase64_(targetFileId);
+}
+
+function findPublicItem_(id, shareToken) {
+  const sheet = getSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return null;
+
+  const values = sheet.getRange(2, 1, lastRow - 1, HEADERS.length).getValues();
+  for (var i = 0; i < values.length; i++) {
+    var row = values[i];
+    if (String(row[0] || '').trim() === id) {
+      var item = rowToItem_(row);
+      if (item.allowShare && item.shareToken && item.shareToken === shareToken) {
+        return item;
+      }
+      return null;
+    }
+  }
+  return null;
+}
+
+/* ============================================================================
+ * 內部工具函式
+ * ============================================================================ */
+
+function readDriveFileAsBase64_(fileId) {
+  try {
+    const file = DriveApp.getFileById(fileId);
+    const size = file.getSize();
+    if (size > MAX_PROXY_BYTES) {
+      return jsonResponse_({ ok: false, error: '檔案超過 20MB，請改以線上連結開啟' });
+    }
+    const blob = file.getBlob();
+    const base64 = Utilities.base64Encode(blob.getBytes());
+    return jsonResponse_({
+      ok: true,
+      fileId: fileId,
+      fileName: file.getName(),
+      mimeType: blob.getContentType() || file.getMimeType(),
+      size: size,
+      base64: base64
+    });
+  } catch (err) {
+    return jsonResponse_({
+      ok: false,
+      error: '無法讀取 Google Drive 檔案（請確認檔案存在且你有權限）：' + err.message
+    });
+  }
+}
+
+function getSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_NAME);
+  if (!sheet) {
+    throw new Error('找不到「' + SHEET_NAME + '」工作表，請先在 Apps Script 執行一次 setupDatabase()');
+  }
+  return sheet;
+}
+
+function rowToItem_(row) {
+  const rawImages = String(row[7] || '').trim();
+  let images = [];
+  if (rawImages) {
+    if (rawImages.indexOf('[') === 0) {
+      try {
+        const parsed = JSON.parse(rawImages);
+        if (Array.isArray(parsed)) images = parsed;
+      } catch (e) {
+        images = rawImages.split(/[\r\n,]+/);
+      }
+    } else {
+      images = rawImages.split(/[\r\n,]+/);
+    }
+  }
+  images = images.map(function (s) { return String(s || '').trim(); }).filter(Boolean);
+
+  const tags = String(row[5] || '')
+    .split(/[,，、\r\n]+/)
+    .map(function (s) { return s.trim(); })
+    .filter(Boolean);
+
+  return {
+    id: String(row[0] || '').trim(),
+    title: String(row[1] || '').trim(),
+    product: String(row[2] || '').trim(),
+    category: String(row[3] || '營養保健').trim(),
+    contentType: String(row[4] || '產品資料').trim(),
+    tags: tags,
+    summary: String(row[6] || '').trim(),
+    images: images,
+    pdfUrl: String(row[8] || '').trim(),
+    videoUrl: String(row[9] || '').trim(),
+    externalUrl: String(row[10] || '').trim(),
+    featured: parseBool_(row[11], false),
+    allowShare: parseBool_(row[12], true),
+    shareToken: String(row[13] || '').trim(),
+    updatedAt: row[14] instanceof Date ? row[14].toISOString() : String(row[14] || '')
+  };
+}
+
+function parseBool_(val, defaultVal) {
+  if (val === true || val === false) return val;
+  const s = String(val || '').trim().toUpperCase();
+  if (s === 'TRUE' || s === 'YES' || s === '1' || s === '是') return true;
+  if (s === 'FALSE' || s === 'NO' || s === '0' || s === '否') return false;
+  return defaultVal;
+}
+
+function extractDriveId_(input) {
+  const s = String(input || '').trim();
+  if (!s) return '';
+  if (/^[a-zA-Z0-9_-]{20,}$/.test(s)) return s;
+  const patterns = [
+    /\/file\/d\/([a-zA-Z0-9_-]{20,})/,
+    /[?&]id=([a-zA-Z0-9_-]{20,})/,
+    /\/d\/([a-zA-Z0-9_-]{20,})/
+  ];
+  for (var i = 0; i < patterns.length; i++) {
+    var m = s.match(patterns[i]);
+    if (m && m[1]) return m[1];
+  }
+  return '';
+}
+
+function signToken_(payloadObj) {
+  const secret = PropertiesService.getScriptProperties().getProperty('TOKEN_SECRET') || 'fallback-secret';
+  const payloadStr = Utilities.base64EncodeWebSafe(JSON.stringify(payloadObj));
+  const sigBytes = Utilities.computeHmacSha256Signature(payloadStr, secret);
+  const sigStr = Utilities.base64EncodeWebSafe(sigBytes);
+  return payloadStr + '.' + sigStr;
+}
+
+function verifyToken_(token) {
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+
+  const secret = PropertiesService.getScriptProperties().getProperty('TOKEN_SECRET') || 'fallback-secret';
+  const expectedSig = Utilities.base64EncodeWebSafe(
+    Utilities.computeHmacSha256Signature(parts[0], secret)
+  );
+  if (parts[1] !== expectedSig) return null;
+
+  try {
+    const jsonStr = Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0])).getDataAsString();
+    const payload = JSON.parse(jsonStr);
+    if (!payload.exp || Date.now() > payload.exp) return null;
+    return payload;
+  } catch (e) {
+    return null;
+  }
+}
+
+function requireAuth_(token, requireAdmin) {
+  const session = verifyToken_(token);
+  if (!session) return null;
+  if (requireAdmin && session.role !== 'admin') return null;
+  return session;
+}
+
+function generateId_() {
+  return 'item_' + Date.now() + '_' + generateToken_(4);
+}
+
+function generateToken_(len) {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  let out = '';
+  for (var i = 0; i < len; i++) {
+    out += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return out;
+}
+
+function jsonResponse_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}

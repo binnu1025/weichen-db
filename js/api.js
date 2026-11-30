@@ -1,0 +1,388 @@
+/**
+ * 雲端 API 串接與離線檔案代理層
+ * - 自動判斷「正式模式 (Google Apps Script)」或「離線示範模式 (Demo Mode)」
+ * - 圖片與 PDF 讀取一律優先查 IndexedDB，未快取時才連網下載並自動存入離線空間
+ */
+(function () {
+  const SESSION_KEY = 'weichen_session_v1';
+
+  function isDemoMode() {
+    return !(window.APP_CONFIG && window.APP_CONFIG.GAS_API_URL && window.APP_CONFIG.GAS_API_URL.trim());
+  }
+
+  function getSession() {
+    try {
+      const raw = localStorage.getItem(SESSION_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed.exp && Date.now() > parsed.exp) {
+        localStorage.removeItem(SESSION_KEY);
+        return null;
+      }
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveSession(session) {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  }
+
+  function clearSession() {
+    localStorage.removeItem(SESSION_KEY);
+  }
+
+  function extractDriveId(input) {
+    const s = String(input || '').trim();
+    if (!s || s.startsWith('demo://')) return '';
+    if (/^[a-zA-Z0-9_-]{20,}$/.test(s)) return s;
+    const patterns = [
+      /\/file\/d\/([a-zA-Z0-9_-]{20,})/,
+      /[?&]id=([a-zA-Z0-9_-]{20,})/,
+      /\/d\/([a-zA-Z0-9_-]{20,})/
+    ];
+    for (const p of patterns) {
+      const m = s.match(p);
+      if (m && m[1]) return m[1];
+    }
+    return '';
+  }
+
+  function base64ToBlob(base64, mimeType) {
+    const binStr = atob(base64);
+    const len = binStr.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      bytes[i] = binStr.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mimeType || 'application/octet-stream' });
+  }
+
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = String(reader.result || '');
+        const idx = result.indexOf(',');
+        resolve(idx >= 0 ? result.slice(idx + 1) : result);
+      };
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function postGAS(payload) {
+    const url = window.APP_CONFIG.GAS_API_URL.trim();
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload),
+      redirect: 'follow'
+    });
+    if (!res.ok) {
+      throw new Error('伺服器連線失敗 (HTTP ' + res.status + ')');
+    }
+    const data = await res.json();
+    if (!data.ok) {
+      const err = new Error(data.error || '操作失敗');
+      err.code = data.code || '';
+      throw err;
+    }
+    return data;
+  }
+
+  // ===== 登入認證 =====
+
+  async function loginWithGoogle(idToken) {
+    if (isDemoMode()) {
+      const session = {
+        token: 'demo_admin_token',
+        role: 'admin',
+        email: 'demo-admin@gmail.com',
+        name: '緯宸（示範管理員）',
+        exp: Date.now() + 365 * 24 * 60 * 60 * 1000
+      };
+      saveSession(session);
+      return session;
+    }
+    const data = await postGAS({ action: 'authGoogle', idToken });
+    const session = {
+      token: data.token,
+      role: data.role,
+      email: data.email,
+      name: data.name,
+      picture: data.picture || '',
+      exp: data.exp
+    };
+    saveSession(session);
+    return session;
+  }
+
+  async function loginWithPassword(password) {
+    if (isDemoMode()) {
+      if (!password || password.trim().length < 2) {
+        throw new Error('請輸入任意示範密碼（例如 amway888）');
+      }
+      const session = {
+        token: 'demo_guest_token',
+        role: 'guest',
+        email: '',
+        name: '夥伴訪客（示範）',
+        exp: Date.now() + 90 * 24 * 60 * 60 * 1000
+      };
+      saveSession(session);
+      return session;
+    }
+    const data = await postGAS({ action: 'authPassword', password });
+    const session = {
+      token: data.token,
+      role: data.role,
+      email: '',
+      name: data.name || '夥伴訪客',
+      exp: data.exp
+    };
+    saveSession(session);
+    return session;
+  }
+
+  // ===== 資料庫清單 & CRUD =====
+
+  async function syncItems() {
+    if (isDemoMode()) {
+      let existing = await window.OfflineDB.getAllItems();
+      if (!existing || existing.length === 0) {
+        existing = window.DemoData.getInitialItems();
+        await window.OfflineDB.replaceAllItems(existing);
+      }
+      const now = new Date().toISOString();
+      await window.OfflineDB.setMeta('lastSync', now);
+      return { items: existing, serverTime: now };
+    }
+
+    const session = getSession();
+    if (!session) throw new Error('尚未登入');
+    const data = await postGAS({ action: 'listItems', token: session.token });
+    await window.OfflineDB.replaceAllItems(data.items || []);
+    await window.OfflineDB.setMeta('lastSync', data.serverTime || new Date().toISOString());
+    return data;
+  }
+
+  async function saveItem(item) {
+    if (isDemoMode()) {
+      const now = new Date().toISOString();
+      const saved = {
+        ...item,
+        id: item.id || 'demo_' + Date.now(),
+        shareToken: item.shareToken || 'demo_' + Math.random().toString(36).slice(2, 10),
+        updatedAt: now
+      };
+      await window.OfflineDB.putItem(saved);
+      return saved;
+    }
+
+    const session = getSession();
+    if (!session || session.role !== 'admin') throw new Error('需要管理員權限');
+    const data = await postGAS({ action: 'saveItem', token: session.token, item });
+    await window.OfflineDB.putItem(data.item);
+    return data.item;
+  }
+
+  async function deleteItem(id) {
+    if (isDemoMode()) {
+      await window.OfflineDB.deleteItem(id);
+      return;
+    }
+
+    const session = getSession();
+    if (!session || session.role !== 'admin') throw new Error('需要管理員權限');
+    await postGAS({ action: 'deleteItem', token: session.token, id });
+    await window.OfflineDB.deleteItem(id);
+  }
+
+  // ===== 圖片壓縮與檔案上傳 =====
+
+  async function compressImageIfNeeded(file, enableCompress = true) {
+    if (!enableCompress || !file.type.startsWith('image/') || file.type === 'image/gif') {
+      return file;
+    }
+    const cfg = (window.APP_CONFIG && window.APP_CONFIG.IMAGE_COMPRESS) || { maxDimension: 1600, quality: 0.82 };
+    return new Promise((resolve) => {
+      const img = new Image();
+      const objUrl = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(objUrl);
+        let { width, height } = img;
+        const maxDim = cfg.maxDimension || 1600;
+        if (width <= maxDim && height <= maxDim && file.size < 450 * 1024) {
+          resolve(file);
+          return;
+        }
+        if (width > height && width > maxDim) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else if (height >= width && height > maxDim) {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              resolve(file);
+              return;
+            }
+            const newName = file.name.replace(/\.[^.]+$/, '') + '.jpg';
+            resolve(new File([blob], newName, { type: 'image/jpeg' }));
+          },
+          'image/jpeg',
+          cfg.quality || 0.82
+        );
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objUrl);
+        resolve(file);
+      };
+      img.src = objUrl;
+    });
+  }
+
+  async function uploadFile(file, enableImageCompress = true) {
+    const maxMb = (window.APP_CONFIG && window.APP_CONFIG.MAX_UPLOAD_MB) || 15;
+    const processed = await compressImageIfNeeded(file, enableImageCompress);
+    if (processed.size > maxMb * 1024 * 1024) {
+      throw new Error(`檔案「${file.name}」超過 ${maxMb}MB 上限，請壓縮後再上傳或改貼 Google Drive 連結`);
+    }
+
+    if (isDemoMode()) {
+      const demoKey = 'demo://upload/' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      await window.OfflineDB.saveFile(demoKey, processed, processed.name, processed.type);
+      return {
+        fileId: demoKey,
+        driveUrl: demoKey,
+        fileName: processed.name,
+        mimeType: processed.type
+      };
+    }
+
+    const session = getSession();
+    if (!session || session.role !== 'admin') throw new Error('需要管理員權限');
+
+    const base64 = await blobToBase64(processed);
+    const data = await postGAS({
+      action: 'uploadFile',
+      token: session.token,
+      fileName: processed.name,
+      mimeType: processed.type || 'application/octet-stream',
+      base64
+    });
+
+    // 上傳成功同時寫入本機離線快取，馬上可看免重抓
+    await window.OfflineDB.saveFile(data.driveUrl, processed, data.fileName, data.mimeType);
+    return data;
+  }
+
+  // ===== 離線優先檔案讀取（圖片 & PDF）=====
+
+  async function fetchFileBlob(urlOrId, options = {}) {
+    const { forceNetwork = false, publicContext = null, saveToCache = true } = options;
+
+    // 1. 先查本機 IndexedDB
+    if (!forceNetwork) {
+      const cached = await window.OfflineDB.getFile(urlOrId);
+      if (cached && cached.blob) {
+        return cached;
+      }
+    }
+
+    // 2. Demo 內建資源
+    if (String(urlOrId).startsWith('demo://img/')) {
+      const blob = await window.DemoData.createDemoImageBlob(urlOrId);
+      const fileName = urlOrId.split('/').pop() + '.png';
+      if (saveToCache) await window.OfflineDB.saveFile(urlOrId, blob, fileName, 'image/png');
+      return { blob, fileName, mimeType: 'image/png', size: blob.size };
+    }
+    if (String(urlOrId).startsWith('demo://pdf/')) {
+      const blob = window.DemoData.createDemoPdfBlob(urlOrId);
+      const fileName = urlOrId.split('/').pop() + '.pdf';
+      if (saveToCache) await window.OfflineDB.saveFile(urlOrId, blob, fileName, 'application/pdf');
+      return { blob, fileName, mimeType: 'application/pdf', size: blob.size };
+    }
+
+    if (!navigator.onLine) {
+      throw new Error('目前處於離線狀態，此檔案尚未下載到本機');
+    }
+
+    // 3. Google Drive 檔案透過 GAS 代理讀取（突破 CORS）
+    const driveId = extractDriveId(urlOrId);
+    if (driveId && !isDemoMode()) {
+      let data;
+      if (publicContext) {
+        data = await postGAS({
+          action: 'getPublicFile',
+          id: publicContext.id,
+          shareToken: publicContext.shareToken,
+          fileId: driveId
+        });
+      } else {
+        const session = getSession();
+        if (!session) throw new Error('尚未登入');
+        data = await postGAS({
+          action: 'getFile',
+          token: session.token,
+          fileId: driveId
+        });
+      }
+      const blob = base64ToBlob(data.base64, data.mimeType);
+      if (saveToCache) {
+        await window.OfflineDB.saveFile(urlOrId, blob, data.fileName, data.mimeType);
+      }
+      return { blob, fileName: data.fileName, mimeType: data.mimeType, size: blob.size };
+    }
+
+    // 4. 一般外部公開圖片/PDF URL
+    const res = await fetch(urlOrId, { mode: 'cors' });
+    if (!res.ok) throw new Error('無法下載檔案 (HTTP ' + res.status + ')');
+    const blob = await res.blob();
+    const fileName = urlOrId.split('/').pop().split('?')[0] || 'file';
+    if (saveToCache) {
+      await window.OfflineDB.saveFile(urlOrId, blob, fileName, blob.type);
+    }
+    return { blob, fileName, mimeType: blob.type, size: blob.size };
+  }
+
+  // ===== 單篇免密碼公開分享讀取 =====
+
+  async function getPublicItem(id, shareToken) {
+    if (isDemoMode()) {
+      let items = await window.OfflineDB.getAllItems();
+      if (!items || items.length === 0) items = window.DemoData.getInitialItems();
+      const found = items.find((it) => it.id === id && it.allowShare && it.shareToken === shareToken);
+      if (!found) throw new Error('此分享頁面不存在或已關閉公開分享');
+      return found;
+    }
+
+    const data = await postGAS({ action: 'getPublicItem', id, shareToken });
+    return data.item;
+  }
+
+  window.API = {
+    isDemoMode,
+    getSession,
+    saveSession,
+    clearSession,
+    extractDriveId,
+    loginWithGoogle,
+    loginWithPassword,
+    syncItems,
+    saveItem,
+    deleteItem,
+    uploadFile,
+    fetchFileBlob,
+    getPublicItem
+  };
+})();
