@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#1b4332" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -642,18 +642,23 @@
   </div>
 
   <!-- ===================================================================
-       7. 內建圖片放大檢視器 (Lightbox)
+       7. 內建圖片放大檢視器 (原生級雙指縮放 + 放大拖曳不跳圖)
        =================================================================== -->
   <div id="lightbox-modal" class="lightbox-modal hidden" role="dialog" aria-modal="true">
     <div class="lightbox-toolbar">
       <span id="lightbox-counter">1 / 1</span>
-      <span class="lightbox-tip">點擊圖片放大 / 左右滑動切換</span>
+      <span class="lightbox-tip">雙擊或雙指縮放・放大後可拖曳看細節</span>
       <button id="lightbox-close" class="lightbox-btn" type="button" aria-label="關閉">✕</button>
     </div>
     <div id="lightbox-stage" class="lightbox-stage">
       <button id="lightbox-prev" class="lightbox-nav prev" type="button" aria-label="上一張">‹</button>
-      <img id="lightbox-img" class="lightbox-img" alt="預覽圖片" />
+      <img id="lightbox-img" class="lightbox-img" alt="預覽圖片" draggable="false" />
       <button id="lightbox-next" class="lightbox-nav next" type="button" aria-label="下一張">›</button>
+    </div>
+    <div class="lightbox-bottom-bar">
+      <button id="lightbox-prev-bar" class="lightbox-bar-btn" type="button">‹ 上一張</button>
+      <button id="lightbox-zoom-btn" class="lightbox-bar-btn primary" type="button">放大檢視</button>
+      <button id="lightbox-next-bar" class="lightbox-bar-btn" type="button">下一張 ›</button>
     </div>
   </div>
 
