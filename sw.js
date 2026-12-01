@@ -1,4 +1,4 @@
-const CACHE_NAME = 'weichen-db-v3.1.0';
+const CACHE_NAME = 'weichen-db-v3.1.1';
 const APP_SHELL = [
   './',
   './index.html',
@@ -91,7 +91,7 @@ self.addEventListener('fetch', (event) => {
 
   if (isSameOrigin) {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-cache' })
         .then((res) => {
           if (res && res.ok) {
             const clone = res.clone();

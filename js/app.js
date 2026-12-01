@@ -2360,7 +2360,9 @@
           const keys = await caches.keys();
           await Promise.all(keys.map((k) => caches.delete(k)));
         }
-        window.location.reload();
+        const url = new URL(window.location.href);
+        url.searchParams.set('_u', Date.now());
+        window.location.replace(url.toString());
       } catch {
         window.location.reload();
       }
