@@ -1,4 +1,4 @@
-const CACHE_NAME = 'weichen-db-v2.1.0';
+const CACHE_NAME = 'weichen-db-v2.2.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -11,8 +11,8 @@ const APP_SHELL = [
   './js/share.js',
   './js/viewer.js',
   './js/app.js',
-  './icons/icon-192.svg',
-  './icons/icon-512.svg'
+  './icons/icon-192.png',
+  './icons/icon-512.png'
 ];
 
 // 外部靜態函式庫（PDF.js），快取起來確保離線也能開啟 PDF
