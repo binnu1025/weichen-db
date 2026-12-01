@@ -2,7 +2,7 @@
  * 緯宸資料庫 - 系統設定檔
  */
 window.APP_CONFIG = {
-  APP_VERSION: 'v2.4.0',
+  APP_VERSION: 'v2.5.0',
   SITE_NAME: '緯宸資料庫',
   SITE_SUBTITLE: '產品資料・見證案例・故事分享',
 

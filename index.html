@@ -23,6 +23,12 @@
   <!-- Toast 提示訊息 -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
+  <!-- PWA 發現新版本自動提醒條 -->
+  <div id="pwa-update-banner" class="pwa-update-banner hidden" role="status">
+    <span>發現新版本，點此立即更新</span>
+    <button id="btn-pwa-reload" class="btn btn-gold btn-xs" type="button">立即更新</button>
+  </div>
+
   <!-- ===================================================================
        1. 單篇免密碼公開分享頁 (?share=ID&k=TOKEN)
        =================================================================== -->
@@ -38,7 +44,17 @@
     </header>
     <main class="container public-main">
       <div id="public-share-content" class="public-card">
-        <div class="loading-box">正在載入分享內容...</div>
+        <div class="skeleton-wrap">
+          <div class="skeleton-badges">
+            <div class="skel skel-pill"></div>
+            <div class="skel skel-pill sm"></div>
+          </div>
+          <div class="skel skel-title"></div>
+          <div class="skel skel-media"></div>
+          <div class="skel skel-line"></div>
+          <div class="skel skel-line"></div>
+          <div class="skel skel-line short"></div>
+        </div>
       </div>
     </main>
   </section>
@@ -201,7 +217,14 @@
                 <svg viewBox="0 0 24 24" class="svg-ico-xs"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
               </button>
             </div>
+            <!-- 手機版單欄雜誌 / 雙欄小紅書切換 -->
+            <button id="btn-layout-toggle" class="icon-btn mobile-only" type="button" title="切換單欄 / 雙欄瀏覽" aria-label="切換單欄或雙欄瀏覽">
+              <svg id="layout-toggle-svg" viewBox="0 0 24 24" class="svg-ico"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+            </button>
           </div>
+
+          <!-- 智慧搜尋建議面板（最近搜尋 + 熱門標籤） -->
+          <div id="search-suggest-panel" class="search-suggest-panel hidden"></div>
 
           <!-- 手機快速大分類滑動列 -->
           <div id="mobile-cat-pills" class="pills-scroll mobile-only"></div>
@@ -269,6 +292,10 @@
       </div>
 
       <form id="editor-form" class="modal-body editor-form">
+        <div id="editor-draft-banner" class="draft-banner hidden">
+          <span>已為你還原上次未完成的草稿</span>
+          <button type="button" id="btn-clear-draft" class="btn-link">清除重寫</button>
+        </div>
         <input type="hidden" id="edit-id" />
         <input type="hidden" id="edit-share-token" />
 

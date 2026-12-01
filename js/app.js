@@ -67,11 +67,43 @@
   });
 
   function registerServiceWorker() {
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js').catch((err) => {
+    if (!('serviceWorker' in navigator)) return;
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    });
+
+    const promptUpdate = (worker) => {
+      const banner = $('pwa-update-banner');
+      const btn = $('btn-pwa-reload');
+      if (!banner || !btn || !worker) return;
+      banner.classList.remove('hidden');
+      btn.onclick = () => {
+        btn.disabled = true;
+        btn.textContent = '更新中...';
+        worker.postMessage({ type: 'SKIP_WAITING' });
+      };
+    };
+
+    navigator.serviceWorker
+      .register('./sw.js')
+      .then((reg) => {
+        if (reg.waiting) promptUpdate(reg.waiting);
+        reg.addEventListener('updatefound', () => {
+          const newWorker = reg.installing;
+          if (!newWorker) return;
+          newWorker.addEventListener('statechange', () => {
+            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+              promptUpdate(newWorker);
+            }
+          });
+        });
+      })
+      .catch((err) => {
         console.warn('Service Worker 註冊失敗:', err);
       });
-    }
   }
 
   function applySiteBranding() {
@@ -296,6 +328,7 @@
     $('fab-add-item').classList.toggle('hidden', !admin);
     $('btn-empty-add').classList.toggle('hidden', !admin);
     $('main-demo-bar').classList.toggle('hidden', !window.API.isDemoMode());
+    applyMobileLayoutPreference();
 
     const favs = (await window.OfflineDB.getMeta('favorites', [])) || [];
     state.favorites = new Set(favs);
@@ -818,6 +851,145 @@
     else showToast(`部分檔案下載失敗（成功 ${ok}/${urls.length}）`, 'warn');
   }
 
+  // ===== 手機單欄 / 雙欄切換 & 智慧搜尋建議 =====
+  const LAYOUT_KEY = 'weichen_mobile_layout_v1';
+  const RECENT_SEARCH_KEY = 'weichen_recent_searches_v1';
+  const DRAFT_KEY = 'weichen_editor_draft_v1';
+
+  function applyMobileLayoutPreference() {
+    const mode = localStorage.getItem(LAYOUT_KEY) || '1';
+    const grid = $('items-grid');
+    const svg = $('layout-toggle-svg');
+    const isTwo = mode === '2';
+    if (grid) grid.classList.toggle('mobile-two-col', isTwo);
+    if (svg) {
+      // 雙欄時顯示「切回單欄」圖示；單欄時顯示「切成雙欄小紅書」圖示
+      svg.innerHTML = isTwo
+        ? '<rect x="4" y="4" width="16" height="7" rx="1.5"/><rect x="4" y="13" width="16" height="7" rx="1.5"/>'
+        : '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>';
+    }
+  }
+
+  function getRecentSearches() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(RECENT_SEARCH_KEY) || '[]');
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function recordRecentSearch(term) {
+    const t = String(term || '').trim();
+    if (t.length < 1) return;
+    const list = getRecentSearches().filter((x) => x !== t);
+    list.unshift(t);
+    localStorage.setItem(RECENT_SEARCH_KEY, JSON.stringify(list.slice(0, 6)));
+  }
+
+  function renderSearchSuggestPanel() {
+    const panel = $('search-suggest-panel');
+    if (!panel) return;
+    const recents = getRecentSearches();
+
+    // 統計資料庫熱門標籤（若標籤少，補上熱門產品名）
+    const freq = new Map();
+    state.items.forEach((it) => {
+      (it.tags || []).forEach((t) => freq.set(t, (freq.get(t) || 0) + 2));
+      if (it.product) freq.set(it.product, (freq.get(it.product) || 0) + 1);
+    });
+    const hotTerms = Array.from(freq.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([k]) => k);
+
+    if (recents.length === 0 && hotTerms.length === 0) {
+      panel.classList.add('hidden');
+      return;
+    }
+
+    panel.innerHTML = `
+      ${
+        recents.length > 0
+          ? `<div>
+               <div class="suggest-group-head">
+                 <span>最近搜尋</span>
+                 <button type="button" class="btn-link" id="btn-clear-recent">清除</button>
+               </div>
+               <div class="suggest-chips">
+                 ${recents.map((t) => `<button type="button" class="suggest-chip" data-suggest="${escapeHtml(t)}">${escapeHtml(t)}</button>`).join('')}
+               </div>
+             </div>`
+          : ''
+      }
+      ${
+        hotTerms.length > 0
+          ? `<div>
+               <div class="suggest-group-head"><span>熱門關鍵字與標籤</span></div>
+               <div class="suggest-chips">
+                 ${hotTerms.map((t) => `<button type="button" class="suggest-chip hot" data-suggest="${escapeHtml(t)}">#${escapeHtml(t)}</button>`).join('')}
+               </div>
+             </div>`
+          : ''
+      }`;
+
+    panel.classList.remove('hidden');
+
+    panel.querySelector('#btn-clear-recent')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      localStorage.removeItem(RECENT_SEARCH_KEY);
+      renderSearchSuggestPanel();
+    });
+    panel.querySelectorAll('[data-suggest]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.dataset.suggest;
+        state.searchQuery = val;
+        $('search-input').value = val;
+        $('btn-clear-search').classList.remove('hidden');
+        recordRecentSearch(val);
+        panel.classList.add('hidden');
+        renderStoryWall();
+      });
+    });
+  }
+
+  function saveEditorDraft() {
+    if (editingTargetItem) return; // 編輯既有資料不覆蓋新文章草稿
+    const draft = {
+      title: $('edit-title').value,
+      category: $('edit-category').value,
+      product: $('edit-product').value,
+      contentType: $('edit-content-type').value,
+      tags: $('edit-tags').value,
+      summary: $('edit-summary').value,
+      images: state.editingImages,
+      pdfUrl: $('edit-pdf-url').value,
+      videoUrl: $('edit-video-url').value,
+      externalUrl: $('edit-external-url').value,
+      featured: $('edit-featured').checked,
+      allowShare: $('edit-allow-share').checked,
+      savedAt: Date.now()
+    };
+    const hasMeaningfulContent =
+      draft.title.trim() || draft.summary.trim() || (draft.images && draft.images.length > 0);
+    if (hasMeaningfulContent) {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    }
+  }
+
+  function loadEditorDraft() {
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function clearEditorDraft() {
+    localStorage.removeItem(DRAFT_KEY);
+  }
+
   // ===== 6. 詳情彈窗 =====
   async function openDetailModal(item) {
     const badges = $('detail-badges');
@@ -915,8 +1087,9 @@
         imgCount > 0
           ? `<div class="detail-gallery">
                <div class="gallery-main" id="detail-gallery-main">
-                 <div class="loading-box" style="color:#cbd5e1">正在載入照片...</div>
+                 <div class="skel" style="width:100%;height:100%;border-radius:0"></div>
                </div>
+               ${imgCount > 1 && imgCount <= 12 ? '<div class="gallery-dots" id="detail-gallery-dots"></div>' : ''}
                ${imgCount > 1 ? '<div class="gallery-thumbs" id="detail-gallery-thumbs"></div>' : ''}
              </div>`
           : ''
@@ -968,6 +1141,18 @@
           }
         </div>
       </div>
+
+      ${
+        isPublicView
+          ? `<div class="public-footer-card">
+               <img src="./icons/icon-192.png" alt="" class="public-footer-icon" />
+               <div>
+                 <div class="public-footer-title">緯宸精選分享</div>
+                 <div class="public-footer-desc">想了解更多使用細節或真實體驗，歡迎直接回覆 LINE 聊聊！</div>
+               </div>
+             </div>`
+          : ''
+      }
     `;
   }
 
@@ -976,11 +1161,18 @@
     if (images.length > 0) {
       const mainBox = container.querySelector('#detail-gallery-main');
       const thumbsBox = container.querySelector('#detail-gallery-thumbs');
+      const dotsBox = container.querySelector('#detail-gallery-dots');
       const resolvedUrls = new Array(images.length).fill('');
       let activeIdx = 0;
 
+      const stepGallery = (delta) => {
+        if (images.length <= 1) return;
+        activeIdx = (activeIdx + delta + images.length) % images.length;
+        renderActive();
+      };
+
       // 立即決定每張圖的最快來源（優先本機快取 -> Google 圖片 CDN 極速直載 -> Apps Script 備援）
-      const prepareSingleImage = async (rawUrl, idx) => {
+      const prepareSingleImage = async (rawUrl) => {
         const key = window.OfflineDB.normalizeFileKey(rawUrl);
         if (state.objectUrlMap.has(key)) {
           return state.objectUrlMap.get(key);
@@ -999,14 +1191,13 @@
         if (!mainBox) return;
         const src = resolvedUrls[activeIdx];
         if (!src) {
-          mainBox.innerHTML = '<div class="loading-box" style="color:#cbd5e1">正在載入照片...</div>';
+          mainBox.innerHTML = '<div class="skel" style="width:100%;height:100%;border-radius:0"></div>';
           return;
         }
         const img = document.createElement('img');
         img.src = src;
         img.alt = item.title;
         img.onerror = async () => {
-          // 若 CDN 失敗（例如檔案權限受限），自動無縫切換回 GAS 代理讀取
           if (!src.startsWith('blob:')) {
             try {
               const fallbackUrl = await resolveMediaObjectUrl(images[activeIdx], publicContext);
@@ -1020,21 +1211,80 @@
         mainBox.innerHTML = '';
         mainBox.appendChild(img);
 
+        if (images.length > 1) {
+          const counter = document.createElement('span');
+          counter.className = 'gallery-counter-pill';
+          counter.textContent = `${activeIdx + 1} / ${images.length}`;
+          mainBox.appendChild(counter);
+
+          const prevBtn = document.createElement('button');
+          prevBtn.type = 'button';
+          prevBtn.className = 'gallery-arrow prev';
+          prevBtn.setAttribute('aria-label', '上一張');
+          prevBtn.textContent = '‹';
+          prevBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            stepGallery(-1);
+          });
+
+          const nextBtn = document.createElement('button');
+          nextBtn.type = 'button';
+          nextBtn.className = 'gallery-arrow next';
+          nextBtn.setAttribute('aria-label', '下一張');
+          nextBtn.textContent = '›';
+          nextBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            stepGallery(1);
+          });
+
+          mainBox.appendChild(prevBtn);
+          mainBox.appendChild(nextBtn);
+        }
+
         if (thumbsBox) {
           thumbsBox.querySelectorAll('.gallery-thumb').forEach((t, i) => {
             t.classList.toggle('active', i === activeIdx);
           });
         }
+        if (dotsBox) {
+          dotsBox.querySelectorAll('.gallery-dot').forEach((d, i) => {
+            d.classList.toggle('active', i === activeIdx);
+          });
+        }
       };
 
       if (mainBox) {
+        let touchStartX = 0;
+        let didSwipe = false;
+        mainBox.addEventListener('touchstart', (e) => {
+          touchStartX = e.touches[0].clientX;
+          didSwipe = false;
+        }, { passive: true });
+        mainBox.addEventListener('touchend', (e) => {
+          const dx = e.changedTouches[0].clientX - touchStartX;
+          if (Math.abs(dx) > 40) {
+            didSwipe = true;
+            stepGallery(dx > 0 ? -1 : 1);
+          }
+        }, { passive: true });
+
         mainBox.addEventListener('click', () => {
+          if (didSwipe) {
+            didSwipe = false;
+            return;
+          }
           const ready = resolvedUrls.filter(Boolean);
           if (ready.length > 0) {
             const mappedIdx = Math.max(0, ready.indexOf(resolvedUrls[activeIdx]));
             window.MediaViewer.openLightbox(ready, mappedIdx);
           }
         });
+      }
+
+      if (dotsBox) {
+        dotsBox.innerHTML = images
+          .map((_, idx) => `<span class="gallery-dot ${idx === 0 ? 'active' : ''}"></span>`)
+          .join('');
       }
 
       if (thumbsBox) {
@@ -1155,34 +1405,41 @@
     const isEdit = Boolean(item);
     $('editor-modal-title').textContent = isEdit ? '編輯資料' : '新增資料';
 
+    const draft = !isEdit ? loadEditorDraft() : null;
+    const src = isEdit ? item : draft;
+    $('editor-draft-banner')?.classList.toggle('hidden', !draft);
+
     const defaultCat =
-      (isEdit ? item.category : state.selectedCategory) ||
+      (src && src.category) ||
+      state.selectedCategory ||
       ((window.APP_CONFIG && window.APP_CONFIG.DEFAULT_CATEGORIES && window.APP_CONFIG.DEFAULT_CATEGORIES[0]) || '營養保健（紐崔萊）');
-    const defaultProd = isEdit ? item.product || '' : state.selectedProduct || '';
-    const defaultType = isEdit ? item.contentType || '使用心得' : state.selectedContentType || '使用心得';
+    const defaultProd = (src && src.product) || (!isEdit ? state.selectedProduct : '') || '';
+    const defaultType = (src && src.contentType) || state.selectedContentType || '使用心得';
 
     $('edit-id').value = isEdit ? item.id : '';
     $('edit-share-token').value = isEdit ? item.shareToken || '' : '';
-    $('edit-title').value = isEdit ? item.title : '';
+    $('edit-title').value = (src && src.title) || '';
     $('edit-category').value = defaultCat;
     $('edit-product').value = defaultProd;
     $('edit-content-type').value = defaultType;
-    $('edit-tags').value = isEdit ? (item.tags || []).join(', ') : '';
-    $('edit-summary').value = isEdit ? item.summary || '' : '';
-    $('edit-pdf-url').value = isEdit ? item.pdfUrl || '' : '';
-    $('edit-video-url').value = isEdit ? item.videoUrl || '' : '';
-    $('edit-external-url').value = isEdit ? item.externalUrl || '' : '';
-    $('edit-featured').checked = isEdit ? Boolean(item.featured) : false;
-    $('edit-allow-share').checked = isEdit ? item.allowShare !== false : true;
+    $('edit-tags').value = isEdit
+      ? (item.tags || []).join(', ')
+      : (draft && draft.tags) || '';
+    $('edit-summary').value = (src && src.summary) || '';
+    $('edit-pdf-url').value = (src && src.pdfUrl) || '';
+    $('edit-video-url').value = (src && src.videoUrl) || '';
+    $('edit-external-url').value = (src && src.externalUrl) || '';
+    $('edit-featured').checked = src ? Boolean(src.featured) : false;
+    $('edit-allow-share').checked = src ? src.allowShare !== false : true;
 
     // 若原本就有 PDF / 影片 / 連結，自動展開附加檔案折疊區
     $('editor-media-fold').open = Boolean(
-      isEdit && (item.pdfUrl || item.videoUrl || item.externalUrl)
+      src && (src.pdfUrl || src.videoUrl || src.externalUrl)
     );
 
     $('editor-danger-zone').classList.toggle('hidden', !isEdit);
 
-    state.editingImages = isEdit ? [...(item.images || [])] : [];
+    state.editingImages = src && Array.isArray(src.images) ? [...src.images] : [];
     $('edit-images-text').value = state.editingImages.join('\n');
     $('edit-image-upload-status').textContent = '';
     $('edit-pdf-upload-status').textContent = '';
@@ -1425,17 +1682,44 @@
       });
     });
 
-    // 搜尋
+    // 搜尋與智慧建議面板
+    $('search-input')?.addEventListener('focus', () => {
+      if (!$('search-input').value.trim()) renderSearchSuggestPanel();
+    });
     $('search-input')?.addEventListener('input', (e) => {
       state.searchQuery = e.target.value;
       $('btn-clear-search').classList.toggle('hidden', !state.searchQuery);
+      if (state.searchQuery.trim()) $('search-suggest-panel')?.classList.add('hidden');
+      else renderSearchSuggestPanel();
       renderStoryWall();
+    });
+    $('search-input')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && state.searchQuery.trim()) {
+        recordRecentSearch(state.searchQuery.trim());
+        $('search-suggest-panel')?.classList.add('hidden');
+      }
+    });
+    document.addEventListener('click', (e) => {
+      const panel = $('search-suggest-panel');
+      if (!panel || panel.classList.contains('hidden')) return;
+      if (!panel.contains(e.target) && e.target !== $('search-input')) {
+        panel.classList.add('hidden');
+      }
     });
     $('btn-clear-search')?.addEventListener('click', () => {
       state.searchQuery = '';
       $('search-input').value = '';
       $('btn-clear-search').classList.add('hidden');
       renderStoryWall();
+    });
+
+    // 手機單欄雜誌 / 雙欄小紅書切換
+    $('btn-layout-toggle')?.addEventListener('click', () => {
+      const cur = localStorage.getItem(LAYOUT_KEY) || '1';
+      const next = cur === '1' ? '2' : '1';
+      localStorage.setItem(LAYOUT_KEY, next);
+      applyMobileLayoutPreference();
+      showToast(next === '2' ? '已切換為雙欄小紅書瀏覽' : '已切換為單欄雜誌大圖', 'info', 1600);
     });
 
     $('btn-reset-filters')?.addEventListener('click', () => {
@@ -1462,8 +1746,15 @@
       if (e.target === $('detail-modal')) closeDetailModal();
     });
 
-    // 編輯器事件
+    // 編輯器事件 + 自動草稿暫存
     $('editor-cancel')?.addEventListener('click', closeEditorModal);
+    $('editor-form')?.addEventListener('input', saveEditorDraft);
+    $('editor-form')?.addEventListener('change', saveEditorDraft);
+    $('btn-clear-draft')?.addEventListener('click', () => {
+      clearEditorDraft();
+      openEditorModal(null);
+      showToast('已清除草稿', 'info', 1600);
+    });
     $('editor-delete-btn')?.addEventListener('click', async () => {
       if (editingTargetItem) await confirmAndDeleteItem(editingTargetItem);
     });
@@ -1507,6 +1798,7 @@
           state.editingImages.push(uploaded.driveUrl);
           $('edit-images-text').value = state.editingImages.join('\n');
           renderEditingImages();
+          saveEditorDraft();
         } catch (err) {
           showToast(err.message || '圖片上傳失敗', 'error');
         }
@@ -1564,6 +1856,7 @@
 
       try {
         const saved = await window.API.saveItem(payload);
+        if (!editingTargetItem) clearEditorDraft();
         const idx = state.items.findIndex((i) => i.id === saved.id);
         if (idx >= 0) state.items[idx] = saved;
         else state.items.unshift(saved);

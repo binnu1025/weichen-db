@@ -134,6 +134,11 @@ html, body {
   border-color: rgba(6, 199, 85, 0.32);
 }
 .btn-line-outline:hover:not(:disabled) { background: #dcfce9; }
+.btn-gold {
+  background: var(--gold);
+  color: #fff;
+}
+.btn-gold:hover:not(:disabled) { background: #b48a4a; }
 .btn-danger {
   background: var(--danger);
   color: #fff;
@@ -1767,5 +1772,219 @@ mark {
   .pills-scroll { padding: 8px 0 0; gap: 6px; }
   .pill { padding: 5px 12px; font-size: 0.81rem; }
   .story-wall-grid { grid-template-columns: 1fr; gap: 16px; }
+  .story-wall-grid.mobile-two-col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .story-wall-grid.mobile-two-col .story-card { border-radius: 15px; }
+  .story-wall-grid.mobile-two-col .story-cover { aspect-ratio: 1 / 1; }
+  .story-wall-grid.mobile-two-col .editorial-quote-cover { padding: 12px; }
+  .story-wall-grid.mobile-two-col .editorial-quote-mark { font-size: 1.7rem; }
+  .story-wall-grid.mobile-two-col .editorial-quote-excerpt { font-size: 0.78rem; -webkit-line-clamp: 3; }
+  .story-wall-grid.mobile-two-col .story-body { padding: 10px 10px 8px; gap: 5px; }
+  .story-wall-grid.mobile-two-col .story-title {
+    font-size: 0.86rem;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .story-wall-grid.mobile-two-col .story-excerpt,
+  .story-wall-grid.mobile-two-col .story-tags,
+  .story-wall-grid.mobile-two-col [data-action="share-link"] { display: none; }
+  .story-wall-grid.mobile-two-col .story-actions { padding: 7px 9px 8px; }
+  .story-wall-grid.mobile-two-col .badge { font-size: 0.66rem; padding: 2px 7px; }
+  .story-wall-grid.mobile-two-col .mini-ico-btn { width: 28px; height: 28px; }
   .lightbox-tip { display: none; }
+}
+
+/* ===== v2.5.0 UX 升級元件樣式 ===== */
+
+/* 1. 骨架屏動畫 (Skeleton Loading) */
+.skeleton-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.skeleton-badges { display: flex; gap: 8px; }
+.skel {
+  background: linear-gradient(90deg, #efece6 25%, #f7f4ee 50%, #efece6 75%);
+  background-size: 200% 100%;
+  animation: skelShimmer 1.3s ease-in-out infinite;
+  border-radius: 10px;
+}
+.skel-pill { width: 92px; height: 24px; border-radius: 99px; }
+.skel-pill.sm { width: 64px; }
+.skel-title { width: 78%; height: 28px; }
+.skel-media { width: 100%; aspect-ratio: 16 / 10; border-radius: 16px; }
+.skel-line { width: 100%; height: 15px; }
+.skel-line.short { width: 58%; }
+@keyframes skelShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* 2. IG 式左右滑動相簿指示器與切換箭頭 */
+.gallery-counter-pill {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: rgba(20, 26, 23, 0.64);
+  color: #fff;
+  font-size: 0.74rem;
+  font-weight: 700;
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+  z-index: 3;
+}
+.gallery-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(20, 26, 23, 0.48);
+  color: #fff;
+  font-size: 1.35rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 3;
+  transition: background 0.15s;
+}
+.gallery-arrow:hover { background: rgba(20, 26, 23, 0.78); }
+.gallery-arrow.prev { left: 10px; }
+.gallery-arrow.next { right: 10px; }
+.gallery-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.gallery-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--border-strong);
+  transition: all 0.2s;
+}
+.gallery-dot.active {
+  width: 18px;
+  background: var(--forest);
+}
+
+/* 單篇公開分享頁尾名片卡 */
+.public-footer-card {
+  margin-top: 20px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #f9f6f0 0%, #eef4f0 100%);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.public-footer-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  flex-shrink: 0;
+}
+.public-footer-title {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--forest);
+}
+.public-footer-desc {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+/* 3. 智慧搜尋建議面板（最近搜尋 + 熱門標籤） */
+.search-suggest-panel {
+  margin-top: 8px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.suggest-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+.suggest-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.suggest-chip {
+  padding: 5px 11px;
+  border-radius: 99px;
+  border: 1px solid var(--border);
+  background: var(--surface-warm);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.suggest-chip:hover {
+  border-color: var(--forest);
+  color: var(--forest);
+}
+.suggest-chip.hot {
+  background: var(--sage-soft);
+  border-color: rgba(27, 67, 50, 0.14);
+  color: var(--forest);
+}
+
+/* 4. 編輯器自動草稿提示條 */
+.draft-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 13px;
+  border-radius: 12px;
+  background: var(--gold-soft);
+  border: 1px solid rgba(197, 157, 95, 0.35);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--gold-text);
+}
+
+/* 5. PWA 發現新版本自動提醒條 */
+.pwa-update-banner {
+  position: fixed;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9998;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px 10px 18px;
+  border-radius: 99px;
+  background: var(--forest);
+  color: #fff;
+  font-size: 0.86rem;
+  font-weight: 600;
+  box-shadow: var(--shadow-lg);
+  white-space: nowrap;
 }

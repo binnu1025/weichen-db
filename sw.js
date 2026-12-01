@@ -1,4 +1,4 @@
-const CACHE_NAME = 'weichen-db-v2.4.0';
+const CACHE_NAME = 'weichen-db-v2.5.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -35,6 +35,12 @@ self.addEventListener('install', (event) => {
       );
     }).then(() => self.skipWaiting())
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
