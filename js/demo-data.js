@@ -79,8 +79,8 @@
     },
     {
       id: 'demo_artistry_story',
-      title: '雅姿植萃保濕系列・乾肌 14 天水潤紀錄',
-      product: '雅姿植萃保濕系列',
+      title: '雅芝植萃保濕系列・乾肌 14 天水潤紀錄',
+      product: '雅芝植萃保濕系列',
       category: '美容保養',
       contentType: '故事分享',
       tags: ['保濕', '乾肌', '上妝服貼', '保養步驟'],
@@ -155,7 +155,7 @@
     'demo://img/artistry-1': {
       bg1: '#9d174d',
       bg2: '#ec4899',
-      badge: '雅姿美容・14天水潤',
+      badge: '雅芝美容・14天水潤',
       title: '植萃活水保濕三步驟',
       lines: ['Step 1 溫和潔顏不緊繃', 'Step 2 保濕露濕敷補水', 'Step 3 活水凝霜鎖水透亮']
     }
