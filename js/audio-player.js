@@ -167,7 +167,14 @@
   async function tryAttachAndPlay(srcUrl, resumeSec, isExplicitSeek, onNotify) {
     return new Promise((resolve, reject) => {
       let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error('串流連線逾時'));
+      }, 12000);
       const cleanup = () => {
+        clearTimeout(timer);
         audio.removeEventListener('canplay', onCanPlay);
         audio.removeEventListener('loadedmetadata', onMeta);
         audio.removeEventListener('error', onErr);
@@ -231,7 +238,29 @@
     const resumeSec = Number.isFinite(startAt) ? startAt : getTrackProgress(key);
     const isExplicitSeek = Number.isFinite(startAt);
 
-    // 1. 透過分段並行引擎讀取（不佔手機離線空間，播完即釋放，100% 支援關螢幕背景播放！）
+    // 1. 最優先：若已設定 Google Drive API Key，直接走 Google 官方原生 HTTP Range 串流（點了 ~1 秒秒播、邊下邊播、零手機空間負擔！）
+    const apiKey = (window.APP_CONFIG && window.APP_CONFIG.GOOGLE_DRIVE_API_KEY || '').trim();
+    const driveId = window.API && window.API.extractDriveId ? window.API.extractDriveId(url) : '';
+    if (apiKey && driveId) {
+      const nativeStreamUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveId)}?alt=media&key=${encodeURIComponent(apiKey)}`;
+      try {
+        if (currentBlobUrl) {
+          URL.revokeObjectURL(currentBlobUrl);
+          currentBlobUrl = '';
+        }
+        await tryAttachAndPlay(nativeStreamUrl, resumeSec, isExplicitSeek, onNotify);
+        if (!currentTrack || currentTrack.key !== key) return;
+        isLoadingTrack = false;
+        loadingPct = 100;
+        updateMediaSession();
+        updateUI();
+        return;
+      } catch (streamErr) {
+        console.warn('Drive API 原生串流失敗，自動改用分塊備援:', streamErr);
+      }
+    }
+
+    // 2. 備援：透過分段並行引擎讀取（不佔手機離線空間，播完即釋放，100% 支援關螢幕背景播放！）
     try {
       const rec = await window.API.fetchLargeFileChunked(url, {
         publicContext,

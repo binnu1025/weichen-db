@@ -2,7 +2,7 @@
  * 緯宸資料庫 - 系統設定檔
  */
 window.APP_CONFIG = {
-  APP_VERSION: 'v3.3.1',
+  APP_VERSION: 'v3.3.2',
   SITE_NAME: '緯宸資料庫',
   SITE_SUBTITLE: '產品資料・421故事・錄音庫',
 
@@ -11,6 +11,9 @@ window.APP_CONFIG = {
 
   // Google 一鍵登入用的 OAuth 2.0 用戶端 ID（用於管理員 Gmail 登入）
   GOOGLE_CLIENT_ID: '35037211215-9tut24q9ehob385144g4rvl28gl2mc2k.apps.googleusercontent.com',
+
+  // Google Drive API 金鑰（用於錄音檔 1 秒邊下邊播原生串流，已鎖定網域安全使用）
+  GOOGLE_DRIVE_API_KEY: 'AIzaSyC5BSShMDC13DsDGFvCaUOdGMxacvVUVhg',
 
   // 圖文故事區大分類（建立資料時可複選）
   DEFAULT_CATEGORIES: [
