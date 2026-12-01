@@ -538,6 +538,12 @@
       })
       .sort((a, b) => {
         if (a.featured !== b.featured) return a.featured ? -1 : 1;
+        if (state.activeChannel === 'audio' && state.audioSort === 'date') {
+          const da = (String(a.title || '').match(/^(\d{6,8})/) || [])[1] || '';
+          const db = (String(b.title || '').match(/^(\d{6,8})/) || [])[1] || '';
+          if (da !== db) return db.localeCompare(da);
+          return String(b.title || '').localeCompare(String(a.title || ''));
+        }
         return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
       });
   }
@@ -560,12 +566,21 @@
       tab.classList.toggle('active', tab.dataset.channel === state.activeChannel);
     });
 
-    // 錄音區隱藏無意義的單/雙欄切換按鈕，並調整搜尋框提示文字
+    // 錄音區隱藏單/雙欄切換、打包合集、已離線保存，並縮短搜尋框提示避免截斷
     const isAudio = state.activeChannel === 'audio';
+    const sortBtn = $('btn-audio-sort');
+    if (sortBtn) {
+      sortBtn.classList.toggle('hidden', !isAudio);
+      sortBtn.textContent = state.audioSort === 'date' ? '↕ 日期' : '↕ 最新';
+    }
     $('btn-layout-toggle')?.classList.toggle('hidden', isAudio);
+    $('btn-pack-mode')?.classList.toggle('hidden', isAudio);
+    if (isAudio && state.packMode) togglePackMode(true);
+    document.querySelector('.tree-quick-btn[data-quick="offline"]')?.classList.toggle('hidden', isAudio);
+    if (isAudio && state.quickMode === 'offline') state.quickMode = 'all';
     if ($('search-input')) {
       $('search-input').placeholder = isAudio
-        ? '搜尋錄音標題、講者、課程關鍵字...'
+        ? '搜尋錄音標題、講者、標籤...'
         : '搜尋產品、421故事、心得、標籤...';
     }
 
@@ -650,6 +665,11 @@
     const el = $('breadcrumb-path');
     const parts = [];
     const isAudio = state.activeChannel === 'audio';
+    const sortBtn = $('btn-audio-sort');
+    if (sortBtn) {
+      sortBtn.classList.toggle('hidden', !isAudio);
+      sortBtn.textContent = state.audioSort === 'date' ? '↕ 日期' : '↕ 最新';
+    }
 
     const isAtRootAll = !isAudio && !state.selectedCategory && !state.selectedProduct && state.quickMode === 'all';
     if (bar) bar.classList.toggle('hidden', isAtRootAll);
@@ -950,16 +970,15 @@
               ${audios.length > 1 ? `<span class="podcast-segs">${audios.length} 段</span>` : ''}
               ${hasNotes ? `<span class="podcast-note-badge">📝 筆記</span>` : ''}
               ${resumeSec > 3 ? `<span class="podcast-resume-badge">上次 ${window.AudioPlayer.formatTime(resumeSec)}</span>` : ''}
-              ${tagsStr ? `<span>· ${highlightText(tagsStr, q)}</span>` : ''}
             </div>
           </div>
           <div class="podcast-actions">
             ${
               item.allowShare
-                ? `<button class="mini-ico-btn" data-action="share-link" type="button" title="複製錄音分享連結">${ICONS.link}</button>`
+                ? `<button class="podcast-ico-btn" data-action="share-link" type="button" title="複製錄音分享連結">${ICONS.link}</button>`
                 : ''
             }
-            <button class="mini-ico-btn ${isFav ? 'active-fav' : ''}" data-action="fav" type="button" title="我的最愛">${ICONS.heart}</button>
+            <button class="podcast-ico-btn ${isFav ? 'active-fav' : ''}" data-action="fav" type="button" title="我的最愛">${ICONS.heart}</button>
           </div>
         </article>`;
       })
@@ -1297,7 +1316,20 @@
     const hasMedia = !isAudio && ((item.images || []).length > 0 || Boolean(item.pdfUrl));
     const cached = isItemCachedOffline(item);
 
-    footer.innerHTML = `
+    footer.classList.toggle('audio-detail-footer', isAudio);
+    footer.innerHTML = isAudio
+      ? `
+        <button id="detail-fav-btn" class="btn btn-outline btn-xs detail-foot-btn" type="button">
+          ${ICONS.heart}<span>${state.favorites.has(item.id) ? '已收藏' : '收藏'}</span>
+        </button>
+        ${
+          isAdmin()
+            ? `<button id="detail-feature-btn" class="btn ${item.featured ? 'btn-gold' : 'btn-outline'} btn-xs detail-foot-btn" type="button">${ICONS.star}<span>${item.featured ? '已精選' : '精選'}</span></button>
+               <button id="detail-edit-btn" class="btn btn-outline btn-xs detail-foot-btn" type="button">${ICONS.edit}<span>編輯</span></button>
+               <button id="detail-delete-btn" class="btn btn-danger-outline btn-xs detail-foot-btn" type="button">${ICONS.trash}<span>刪除</span></button>`
+            : ''
+        }`
+      : `
       <div class="actions-left">
         ${
           hasMedia
@@ -1332,7 +1364,7 @@
     });
     $('detail-fav-btn')?.addEventListener('click', async () => {
       await toggleFavorite(item.id);
-      $('detail-fav-btn').innerHTML = `${ICONS.heart}<span>${state.favorites.has(item.id) ? '已收藏' : '加入最愛'}</span>`;
+      $('detail-fav-btn').innerHTML = `${ICONS.heart}<span>${state.favorites.has(item.id) ? '已收藏' : (isAudio ? '收藏' : '加入最愛')}</span>`;
       renderAll();
     });
     $('detail-feature-btn')?.addEventListener('click', async () => {
@@ -1343,8 +1375,10 @@
         item.featured = updated.featured;
         const idx = state.items.findIndex((i) => i.id === updated.id);
         if (idx >= 0) state.items[idx] = updated;
-        btn.className = `btn ${item.featured ? 'btn-gold' : 'btn-outline'} btn-sm`;
-        btn.innerHTML = `${ICONS.star}<span>${item.featured ? '已精選' : '設精選'}</span>`;
+        btn.className = isAudio
+          ? `btn ${item.featured ? 'btn-gold' : 'btn-outline'} btn-xs detail-foot-btn`
+          : `btn ${item.featured ? 'btn-gold' : 'btn-outline'} btn-sm`;
+        btn.innerHTML = `${ICONS.star}<span>${item.featured ? '已精選' : (isAudio ? '精選' : '設精選')}</span>`;
         renderAll();
         showToast(item.featured ? '已設為精選必看並置頂' : '已取消精選置頂', 'success', 1800);
       } catch (err) {
@@ -1505,11 +1539,13 @@
                          <svg viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>
                        </button>
                        <div class="audio-track-info">
-                         <div class="audio-track-title">${audios.length > 1 ? `錄音 ${idx + 1} · ` : ''}${escapeHtml(item.title)}</div>
+                         <div class="audio-track-title">${audios.length > 1 ? `第 ${idx + 1} 段錄音` : '點擊播放錄音'}</div>
                          <div class="audio-track-sub" data-default-sub="${escapeHtml(subText)}">${subText}</div>
                        </div>
                      </div>
-                     <a class="audio-track-ext" href="${escapeHtml(aUrl)}" target="_blank" rel="noopener">雲端開啟</a>
+                     <a class="audio-track-ext-ico" href="${escapeHtml(aUrl)}" target="_blank" rel="noopener" title="於 Google Drive 雲端開啟" aria-label="於 Google Drive 雲端開啟">
+                       <svg viewBox="0 0 24 24" class="svg-ico-sm"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+                     </a>
                    </div>`;
                  })
                  .join('')}
@@ -2922,6 +2958,11 @@
 
     // 多篇打包分享合集模式
     $('btn-pack-mode')?.addEventListener('click', () => togglePackMode());
+    $('btn-audio-sort')?.addEventListener('click', () => {
+      state.audioSort = state.audioSort === 'date' ? 'latest' : 'date';
+      renderAll();
+      showToast(state.audioSort === 'date' ? '已切換為「依檔名日期排序」' : '已切換為「最新上傳排序」', 'info', 1600);
+    });
     $('btn-pack-cancel')?.addEventListener('click', () => togglePackMode(true));
     $('btn-pack-share-line')?.addEventListener('click', () => {
       const picked = state.packSelectedIds

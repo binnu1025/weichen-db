@@ -12,7 +12,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./css/style.css?v=3.3.0" />
+  <link rel="stylesheet" href="./css/style.css?v=3.3.1" />
 
   <!-- Google 一鍵登入 SDK（連網載入，不影響離線啟動） -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -246,7 +246,10 @@
           <!-- 麵包屑列（僅在進入特定分類/篩選時顯示，保持首頁清爽） -->
           <div id="breadcrumb-bar" class="breadcrumb-bar hidden">
             <div id="breadcrumb-path" class="breadcrumb-path"></div>
-            <span id="result-count" class="result-count">0 篇</span>
+            <div class="breadcrumb-right">
+              <button id="btn-audio-sort" class="audio-sort-btn hidden" type="button" title="切換錄音排序方式">↕ 最新</button>
+              <span id="result-count" class="result-count">0 篇</span>
+            </div>
           </div>
 
           <div id="content-type-pills" class="pills-scroll content-type-pills"></div>
@@ -766,13 +769,13 @@
   </div>
 
   <!-- 應用程式模組 -->
-  <script src="./config.js?v=3.3.0"></script>
-  <script src="./js/db.js?v=3.3.0"></script>
-  <script src="./js/demo-data.js?v=3.3.0"></script>
-  <script src="./js/api.js?v=3.3.0"></script>
-  <script src="./js/share.js?v=3.3.0"></script>
-  <script src="./js/viewer.js?v=3.3.0"></script>
-  <script src="./js/audio-player.js?v=3.3.0"></script>
-  <script src="./js/app.js?v=3.3.0"></script>
+  <script src="./config.js?v=3.3.1"></script>
+  <script src="./js/db.js?v=3.3.1"></script>
+  <script src="./js/demo-data.js?v=3.3.1"></script>
+  <script src="./js/api.js?v=3.3.1"></script>
+  <script src="./js/share.js?v=3.3.1"></script>
+  <script src="./js/viewer.js?v=3.3.1"></script>
+  <script src="./js/audio-player.js?v=3.3.1"></script>
+  <script src="./js/app.js?v=3.3.1"></script>
 </body>
 </html>
