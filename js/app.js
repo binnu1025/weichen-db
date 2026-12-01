@@ -1453,7 +1453,7 @@
       }`;
   }
 
-  function mountVideoIframeInto(stageEl, url, title) {
+  function mountVideoIframeInto(stageEl, url, title, forceIframe = false) {
     if (!stageEl) return;
     if (!navigator.onLine) {
       stageEl.innerHTML = '<div class="video-offline-note">目前處於離線狀態，連網後即可於頁內直接播放影片</div>';
@@ -1461,6 +1461,26 @@
     }
     const yt = extractYouTubeId(url);
     const gd = !yt ? window.API.extractDriveId(url) : '';
+    const apiKey = (window.APP_CONFIG && window.APP_CONFIG.GOOGLE_DRIVE_API_KEY || '').trim();
+
+    // Google Drive 影片：有 API Key 時優先用原生 HTML5 <video> 邊下邊播（明亮清晰、直式影片不壓扁、告別手機黑屏 iframe！）
+    if (gd && apiKey && !forceIframe) {
+      const streamUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(gd)}?alt=media&key=${encodeURIComponent(apiKey)}`;
+      const posterUrl = `https://lh3.googleusercontent.com/d/${encodeURIComponent(gd)}=w960`;
+      stageEl.innerHTML = `
+        <div class="native-video-wrap">
+          <video class="native-video-player" controls autoplay playsinline preload="metadata" poster="${posterUrl}" src="${streamUrl}"></video>
+        </div>
+        <a class="video-fallback-link" href="${escapeHtml(url)}" target="_blank" rel="noopener">於 Google Drive 全螢幕開啟</a>`;
+      const vid = stageEl.querySelector('video');
+      if (vid) {
+        vid.addEventListener('error', () => {
+          mountVideoIframeInto(stageEl, url, title, true);
+        }, { once: true });
+      }
+      return;
+    }
+
     const src = yt
       ? `https://www.youtube.com/embed/${escapeHtml(yt)}?rel=0&autoplay=1`
       : gd
