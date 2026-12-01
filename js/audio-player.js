@@ -103,7 +103,7 @@
       const sub = card.querySelector('.audio-track-sub');
       if (sub) {
         if (isCurrent && isLoadingTrack) {
-          sub.textContent = loadingPct > 0 ? `正在載入錄音 ${loadingPct}%（載完即支援離線）` : '正在連接錄音...';
+          sub.textContent = loadingPct > 0 ? `正在載入錄音 ${loadingPct}%...` : '正在連接錄音...';
         } else if (isPlayingNow) {
           sub.textContent = '正在播放中 · 點擊暫停';
         } else if (isCurrent && audio.currentTime > 2) {
@@ -231,11 +231,11 @@
     const resumeSec = Number.isFinite(startAt) ? startAt : getTrackProgress(key);
     const isExplicitSeek = Number.isFinite(startAt);
 
-    // 1. 透過分段並行引擎讀取（已快取直接 0 秒秒播；超過 25MB 自動 6MB 分段下載並存入離線快取，100% 支援關螢幕背景播放！）
+    // 1. 透過分段並行引擎讀取（不佔手機離線空間，播完即釋放，100% 支援關螢幕背景播放！）
     try {
       const rec = await window.API.fetchLargeFileChunked(url, {
         publicContext,
-        saveToCache: true,
+        saveToCache: false,
         onProgress: (pct) => {
           loadingPct = pct;
           updateUI();
@@ -356,6 +356,12 @@
     });
   }
 
+  function getCurrentTime(itemId = '') {
+    if (!currentTrack || !audio.src) return -1;
+    if (itemId && currentTrack.itemId !== itemId) return -1;
+    return Number.isFinite(audio.currentTime) ? Math.floor(audio.currentTime) : -1;
+  }
+
   window.AudioPlayer = {
     initPlayerEvents,
     playTrack,
@@ -365,6 +371,7 @@
     stop,
     syncTrackCards,
     formatTime,
-    getTrackProgress
+    getTrackProgress,
+    getCurrentTime
   };
 })();

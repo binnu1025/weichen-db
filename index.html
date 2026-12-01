@@ -12,7 +12,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./css/style.css?v=3.2.1" />
+  <link rel="stylesheet" href="./css/style.css?v=3.3.0" />
 
   <!-- Google 一鍵登入 SDK（連網載入，不影響離線啟動） -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -345,7 +345,7 @@
         </div>
 
         <!-- 內容性質：一鍵複選膠囊 -->
-        <div class="form-field">
+        <div id="editor-type-field" class="form-field">
           <div class="field-head-row">
             <span>內容性質（可複選）</span>
             <span class="field-hint">點擊多選或取消</span>
@@ -357,10 +357,10 @@
         <!-- 故事 / 心得打字區（附手機快速插入模板按鈕） -->
         <div class="form-field">
           <div class="field-head-row">
-            <span>421故事 / 重點說明</span>
-            <span class="field-hint">支援離線搜尋與分享文案</span>
+            <span id="editor-summary-label">421故事 / 重點說明</span>
+            <span id="editor-summary-hint" class="field-hint">支援離線搜尋與分享文案</span>
           </div>
-          <div class="text-helper-bar">
+          <div id="editor-text-helper-bar" class="text-helper-bar">
             <button type="button" class="helper-chip" data-insert="【緣起與困擾】\n">＋緣起</button>
             <button type="button" class="helper-chip" data-insert="\n【體驗感受】\n">＋體驗感受</button>
             <button type="button" class="helper-chip" data-insert="\n【分享重點】\n• ">＋重點條列</button>
@@ -385,7 +385,7 @@
         </div>
 
         <!-- 多張照片上傳（超大拇指好點區） -->
-        <div class="upload-box">
+        <div id="editor-photo-box" class="upload-box">
           <div class="upload-box-header">
             <span>照片 / 見證對比圖（可一次多選）</span>
             <label class="checkbox-inline">
@@ -421,7 +421,7 @@
         </div>
 
         <!-- 多支影片上傳與管理（大檔直傳擁有者 5TB + 可調整順序 + 頁內直接播放） -->
-        <div class="upload-box">
+        <div id="editor-video-box" class="upload-box">
           <div class="upload-box-header">
             <span>影片分享（支援多支・大檔直傳 5TB）</span>
             <span class="field-hint">可多選上傳並調整前後順序</span>
@@ -449,7 +449,7 @@
         </div>
 
         <!-- 多支錄音檔上傳與管理（Podcast 背景續播 + 自動歸檔至 緯宸依潔資料庫/錄音） -->
-        <div class="upload-box">
+        <div id="editor-audio-box" class="upload-box">
           <div class="upload-box-header">
             <span>語音錄音庫（支援背景播放・倍速・時間軸秒跳）</span>
             <span class="field-hint">支援 MP3 / M4A / WAV</span>
@@ -766,13 +766,13 @@
   </div>
 
   <!-- 應用程式模組 -->
-  <script src="./config.js?v=3.2.1"></script>
-  <script src="./js/db.js?v=3.2.1"></script>
-  <script src="./js/demo-data.js?v=3.2.1"></script>
-  <script src="./js/api.js?v=3.2.1"></script>
-  <script src="./js/share.js?v=3.2.1"></script>
-  <script src="./js/viewer.js?v=3.2.1"></script>
-  <script src="./js/audio-player.js?v=3.2.1"></script>
-  <script src="./js/app.js?v=3.2.1"></script>
+  <script src="./config.js?v=3.3.0"></script>
+  <script src="./js/db.js?v=3.3.0"></script>
+  <script src="./js/demo-data.js?v=3.3.0"></script>
+  <script src="./js/api.js?v=3.3.0"></script>
+  <script src="./js/share.js?v=3.3.0"></script>
+  <script src="./js/viewer.js?v=3.3.0"></script>
+  <script src="./js/audio-player.js?v=3.3.0"></script>
+  <script src="./js/app.js?v=3.3.0"></script>
 </body>
 </html>

@@ -930,6 +930,8 @@
         const packIdx = state.packSelectedIds.indexOf(item.id);
         const isPackSelected = state.packMode && packIdx >= 0;
 
+        const hasNotes = Boolean((item.summary || '').trim());
+
         return `
         <article class="podcast-row ${isPackSelected ? 'pack-selected' : ''}" data-id="${escapeHtml(item.id)}" data-audio-key="${escapeHtml(firstKey)}" data-audio-item-id="${escapeHtml(item.id)}">
           ${
@@ -942,23 +944,19 @@
           <div class="podcast-main" data-action="open">
             <div class="podcast-title-line">
               <span class="podcast-title">${highlightText(item.title, q)}</span>
-              ${audios.length > 1 ? `<span class="podcast-segs">${audios.length} 段</span>` : ''}
             </div>
             <div class="podcast-meta-line">
               <span class="podcast-cat-dot">${escapeHtml(catLabel)}</span>
-              ${resumeSec > 3 ? `<span>· 聽到 ${window.AudioPlayer.formatTime(resumeSec)}</span>` : ''}
+              ${audios.length > 1 ? `<span class="podcast-segs">${audios.length} 段</span>` : ''}
+              ${hasNotes ? `<span class="podcast-note-badge">📝 筆記</span>` : ''}
+              ${resumeSec > 3 ? `<span class="podcast-resume-badge">上次 ${window.AudioPlayer.formatTime(resumeSec)}</span>` : ''}
               ${tagsStr ? `<span>· ${highlightText(tagsStr, q)}</span>` : ''}
             </div>
           </div>
           <div class="podcast-actions">
             ${
               item.allowShare
-                ? `<button class="mini-ico-btn" data-action="share-link" type="button" title="分享錄音連結">${ICONS.link}</button>`
-                : ''
-            }
-            ${
-              admin
-                ? `<button class="mini-ico-btn" data-action="edit" type="button" title="編輯">${ICONS.edit}</button>`
+                ? `<button class="mini-ico-btn" data-action="share-link" type="button" title="複製錄音分享連結">${ICONS.link}</button>`
                 : ''
             }
             <button class="mini-ico-btn ${isFav ? 'active-fav' : ''}" data-action="fav" type="button" title="我的最愛">${ICONS.heart}</button>
@@ -1207,6 +1205,7 @@
   function saveEditorDraft() {
     if (editingTargetItem) return; // 編輯既有資料不覆蓋新文章草稿
     const draft = {
+      editorMode: state.editorMode || 'story',
       title: $('edit-title').value,
       product: 'theme:' + ($('edit-cover-theme')?.value || 'forest'),
       category: $('edit-category').value,
@@ -1294,7 +1293,8 @@
 
     body.innerHTML = buildItemDetailHtml(item, false);
 
-    const hasMedia = (item.images || []).length > 0 || Boolean(item.pdfUrl);
+    const isAudio = isAudioItem(item);
+    const hasMedia = !isAudio && ((item.images || []).length > 0 || Boolean(item.pdfUrl));
     const cached = isItemCachedOffline(item);
 
     footer.innerHTML = `
@@ -1459,12 +1459,21 @@
 
   function buildItemDetailHtml(item, isPublicView, options = {}) {
     const { hideFooterCard = false } = options;
-    const imgCount = (item.images || []).length;
-    const videos = getItemVideos(item);
+    const isAudio = isAudioItem(item);
+    const imgCount = isAudio ? 0 : (item.images || []).length;
+    const videos = isAudio ? [] : getItemVideos(item);
     const audios = getItemAudios(item);
+    const canEditMemo = !isPublicView && isAdmin();
 
     return `
-      <h2 class="detail-title">${escapeHtml(item.title)}</h2>
+      <div class="detail-title-row">
+        <h2 class="detail-title">${escapeHtml(item.title)}</h2>
+        ${
+          isAudio && !isPublicView && item.allowShare
+            ? `<button class="mini-ico-btn detail-link-ico" data-detail-act="share-link" type="button" title="分享錄音連結">${ICONS.link}</button>`
+            : ''
+        }
+      </div>
 
       ${
         imgCount > 0
@@ -1488,7 +1497,7 @@
                    const subText =
                      resumeSec > 3
                        ? `上次聽到 ${window.AudioPlayer.formatTime(resumeSec)} · 點擊接續背景播放`
-                       : '支援背景播放・倍速・離線聽課';
+                       : '支援背景播放・倍速・鎖屏控制';
                    return `
                    <div class="audio-track-card" data-audio-key="${escapeHtml(key)}">
                      <div class="audio-track-left" data-play-audio-idx="${idx}">
@@ -1535,13 +1544,45 @@
       }
 
       ${
-        item.summary
+        isAudio
+          ? `<div class="detail-story-box detail-memo-box" id="detail-memo-box">
+               <div class="detail-story-head">
+                 <span>📝 重點備忘錄${item.summary ? '（點時間可秒跳）' : ''}</span>
+                 <div class="memo-head-actions">
+                   ${item.summary ? `<button class="btn btn-outline btn-xs" data-detail-act="copy-memo" type="button">${ICONS.copy}<span>複製重點</span></button>` : ''}
+                   ${canEditMemo ? `<button class="btn btn-sage btn-xs" data-detail-act="toggle-memo-edit" type="button">${item.summary ? '編輯筆記' : '＋ 寫重點'}</button>` : ''}
+                 </div>
+               </div>
+               <div id="audio-memo-view">
+                 ${
+                   item.summary
+                     ? `<p class="detail-story-text">${renderStoryWithTimestamps(item.summary, true)}</p>`
+                     : `<p class="memo-empty-hint">${canEditMemo ? '點右上角「＋ 寫重點」，邊聽錄音邊記錄金句，支援一鍵插入時間點秒跳！' : '這堂錄音尚未填寫重點備忘錄。'}</p>`
+                 }
+               </div>
+               ${
+                 canEditMemo
+                   ? `<div id="audio-memo-editor" class="audio-memo-editor hidden">
+                        <div class="memo-toolbar">
+                          <button type="button" class="btn btn-gold-soft btn-xs" data-detail-act="insert-audio-time">⏱ 插入目前時間</button>
+                          <span class="memo-tip">存檔後點時間即可秒跳</span>
+                        </div>
+                        <textarea id="audio-memo-textarea" class="textarea memo-textarea" rows="5" placeholder="記錄核心重點、老師金句或行動筆記...">${escapeHtml(item.summary || '')}</textarea>
+                        <div class="memo-editor-actions">
+                          <button type="button" class="btn btn-ghost btn-xs" data-detail-act="cancel-memo">取消</button>
+                          <button type="button" class="btn btn-primary btn-xs" data-detail-act="save-memo">儲存備忘錄</button>
+                        </div>
+                      </div>`
+                   : ''
+               }
+             </div>`
+          : item.summary
           ? `<div class="detail-story-box">
                <div class="detail-story-head">
-                 <span>故事與重點說明${audios.length > 0 ? '（點擊時間可秒跳錄音）' : ''}</span>
+                 <span>故事與重點說明</span>
                  <button class="btn btn-outline btn-xs" data-detail-act="copy-text" type="button">${ICONS.copy}<span>複製文案</span></button>
                </div>
-               <p class="detail-story-text">${renderStoryWithTimestamps(item.summary, audios.length > 0)}</p>
+               <p class="detail-story-text">${renderStoryWithTimestamps(item.summary, false)}</p>
              </div>`
           : ''
       }
@@ -1563,22 +1604,26 @@
           : ''
       }
 
-      <div class="detail-share-panel">
-        <div class="detail-share-title">一鍵分享到 LINE（免先下載到相簿）</div>
-        <div class="detail-share-btns">
-          <button class="btn btn-line btn-sm" data-detail-act="share-media" type="button">
-            ${ICONS.share}<span>直接分享${imgCount > 0 ? `照片(${imgCount}張)＋文案` : '圖文'}到 LINE</span>
-          </button>
-          ${
-            !isPublicView && item.allowShare
-              ? `<button class="btn btn-line-outline btn-sm" data-detail-act="share-link" type="button">${ICONS.link}<span>分享單篇免密碼連結</span></button>
-                 <button class="btn btn-outline btn-sm" data-detail-act="copy-link" type="button">${ICONS.copy}<span>複製連結</span></button>`
-              : !isPublicView
-              ? `<span class="badge badge-muted">${ICONS.lock} 此篇僅限內部檢視</span>`
-              : ''
-          }
-        </div>
-      </div>
+      ${
+        !isAudio
+          ? `<div class="detail-share-panel">
+               <div class="detail-share-title">一鍵分享到 LINE（免先下載到相簿）</div>
+               <div class="detail-share-btns">
+                 <button class="btn btn-line btn-sm" data-detail-act="share-media" type="button">
+                   ${ICONS.share}<span>直接分享${imgCount > 0 ? `照片(${imgCount}張)＋文案` : '圖文'}到 LINE</span>
+                 </button>
+                 ${
+                   !isPublicView && item.allowShare
+                     ? `<button class="btn btn-line-outline btn-sm" data-detail-act="share-link" type="button">${ICONS.link}<span>分享單篇免密碼連結</span></button>
+                        <button class="btn btn-outline btn-sm" data-detail-act="copy-link" type="button">${ICONS.copy}<span>複製連結</span></button>`
+                     : !isPublicView
+                     ? `<span class="badge badge-muted">${ICONS.lock} 此篇僅限內部檢視</span>`
+                     : ''
+                 }
+               </div>
+             </div>`
+          : ''
+      }
 
       ${
         isPublicView && !hideFooterCard
@@ -1833,21 +1878,110 @@
         });
       });
 
-      container.querySelectorAll('[data-seek-sec]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const sec = Number(btn.dataset.seekSec);
-          window.AudioPlayer.seekToSeconds(
-            sec,
-            {
-              url: audios[0],
-              title: item.title,
-              subtitle: item.category || '緯宸錄音庫',
-              itemId: item.id,
-              publicContext
-            },
-            showToast
-          );
+      const bindTimestamps = (scopeEl) => {
+        scopeEl?.querySelectorAll('[data-seek-sec]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const sec = Number(btn.dataset.seekSec);
+            window.AudioPlayer.seekToSeconds(
+              sec,
+              {
+                url: audios[0],
+                title: item.title,
+                subtitle: splitMulti(item.category)[0] || '緯宸錄音庫',
+                itemId: item.id,
+                publicContext,
+                playlist,
+                playlistIdx: 0
+              },
+              showToast
+            );
+          });
         });
+      };
+      bindTimestamps(container);
+
+      // 錄音頁內「聽課重點備忘錄」互動（免跳頁直接寫筆記、一鍵插時間點、一鍵複製）
+      const memoView = container.querySelector('#audio-memo-view');
+      const memoEditor = container.querySelector('#audio-memo-editor');
+      const memoTextarea = container.querySelector('#audio-memo-textarea');
+      const toggleMemoBtn = container.querySelector('[data-detail-act="toggle-memo-edit"]');
+
+      const setMemoEditing = (editing) => {
+        if (!memoView || !memoEditor) return;
+        memoView.classList.toggle('hidden', editing);
+        memoEditor.classList.toggle('hidden', !editing);
+        if (toggleMemoBtn) {
+          toggleMemoBtn.textContent = editing ? '收起編輯' : (item.summary ? '編輯筆記' : '＋ 寫重點');
+        }
+        if (editing && memoTextarea) {
+          memoTextarea.focus();
+          memoTextarea.setSelectionRange(memoTextarea.value.length, memoTextarea.value.length);
+        }
+      };
+
+      toggleMemoBtn?.addEventListener('click', () => {
+        const isEditingNow = memoEditor && !memoEditor.classList.contains('hidden');
+        setMemoEditing(!isEditingNow);
+      });
+
+      container.querySelector('[data-detail-act="cancel-memo"]')?.addEventListener('click', () => {
+        if (memoTextarea) memoTextarea.value = item.summary || '';
+        setMemoEditing(false);
+      });
+
+      container.querySelector('[data-detail-act="insert-audio-time"]')?.addEventListener('click', () => {
+        if (!memoTextarea) return;
+        const sec = window.AudioPlayer?.getCurrentTime ? window.AudioPlayer.getCurrentTime(item.id) : -1;
+        const stamp = sec >= 0 ? `[${window.AudioPlayer.formatTime(sec)}] ` : '[00:00] ';
+        const start = memoTextarea.selectionStart ?? memoTextarea.value.length;
+        const end = memoTextarea.selectionEnd ?? memoTextarea.value.length;
+        const needNewline = start > 0 && memoTextarea.value[start - 1] !== '\n' ? '\n' : '';
+        const insertStr = needNewline + stamp;
+        memoTextarea.value = memoTextarea.value.slice(0, start) + insertStr + memoTextarea.value.slice(end);
+        memoTextarea.focus();
+        const pos = start + insertStr.length;
+        memoTextarea.setSelectionRange(pos, pos);
+        if (sec < 0) {
+          showToast('尚未開始播放此錄音，已先插入 [00:00]', 'info', 2000);
+        }
+      });
+
+      container.querySelector('[data-detail-act="save-memo"]')?.addEventListener('click', async () => {
+        if (!memoTextarea) return;
+        const saveBtn = container.querySelector('[data-detail-act="save-memo"]');
+        const nextText = memoTextarea.value.trim();
+        if (saveBtn) {
+          saveBtn.disabled = true;
+          saveBtn.textContent = '儲存中...';
+        }
+        try {
+          const updated = await window.API.saveItem({ ...item, summary: nextText });
+          item.summary = updated.summary || nextText;
+          const idx = state.items.findIndex((i) => i.id === updated.id);
+          if (idx >= 0) state.items[idx] = updated;
+          if (memoView) {
+            memoView.innerHTML = item.summary
+              ? `<p class="detail-story-text">${renderStoryWithTimestamps(item.summary, true)}</p>`
+              : `<p class="memo-empty-hint">點右上角「＋ 寫重點」，邊聽錄音邊記錄金句，支援一鍵插入時間點秒跳！</p>`;
+            bindTimestamps(memoView);
+          }
+          setMemoEditing(false);
+          renderAll();
+          showToast('已儲存重點備忘錄', 'success', 1800);
+        } catch (err) {
+          showToast('儲存失敗：' + err.message, 'error');
+        } finally {
+          if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.textContent = '儲存備忘錄';
+          }
+        }
+      });
+
+      container.querySelector('[data-detail-act="copy-memo"]')?.addEventListener('click', async () => {
+        const text = `${item.title}\n\n${item.summary || ''}`.trim();
+        await window.ShareHelper.copyText(text);
+        showToast('已複製重點備忘錄', 'success', 1800);
       });
     }
 
@@ -2004,22 +2138,55 @@
   function openEditorModal(item = null) {
     editingTargetItem = item;
     const isEdit = Boolean(item);
-    $('editor-modal-title').textContent = isEdit ? '編輯資料' : '新增資料';
+    const editorMode = isEdit
+      ? (isAudioItem(item) ? 'audio' : 'story')
+      : (state.activeChannel === 'audio' ? 'audio' : 'story');
+    state.editorMode = editorMode;
+    const isAudioMode = editorMode === 'audio';
 
-    const draft = !isEdit ? loadEditorDraft() : null;
+    $('editor-modal-title').textContent = isAudioMode
+      ? (isEdit ? '編輯語音錄音' : '新增語音錄音')
+      : (isEdit ? '編輯圖文故事' : '新增圖文故事');
+
+    // 依圖文 / 錄音分流顯示對應表單欄位，互不干擾（分類共用！）
+    $('editor-type-field')?.classList.toggle('hidden', isAudioMode);
+    $('editor-cover-theme-wrap')?.classList.toggle('hidden', isAudioMode);
+    $('editor-photo-box')?.classList.toggle('hidden', isAudioMode);
+    $('editor-video-box')?.classList.toggle('hidden', isAudioMode);
+    $('editor-audio-box')?.classList.toggle('hidden', !isAudioMode);
+    $('editor-text-helper-bar')?.classList.toggle('hidden', isAudioMode);
+
+    if ($('editor-summary-label')) {
+      $('editor-summary-label').textContent = isAudioMode ? '重點備忘錄（選填）' : '421故事 / 重點說明';
+    }
+    if ($('editor-summary-hint')) {
+      $('editor-summary-hint').textContent = isAudioMode ? '可輸入如 14:25 自動產生秒跳按鈕' : '支援離線搜尋與分享文案';
+    }
+    if ($('edit-title')) {
+      $('edit-title').placeholder = isAudioMode
+        ? '例：20261116_群雁空間續約・鍾老師分享'
+        : '例：易潔劑洗茶杯・一泡就亮分享';
+    }
+    if ($('edit-summary')) {
+      $('edit-summary').placeholder = isAudioMode
+        ? '記錄這堂課的核心重點、金句或時間點筆記（例如 [14:25] 安麗的本質）...'
+        : '在這裡輕鬆輸入你的 421 故事、使用心得或產品亮點...';
+    }
+
+    const rawDraft = !isEdit ? loadEditorDraft() : null;
+    const draft = rawDraft && (!rawDraft.editorMode || rawDraft.editorMode === editorMode) ? rawDraft : null;
     const src = isEdit ? item : draft;
     $('editor-draft-banner')?.classList.toggle('hidden', !draft);
 
-    const isInAudioChannel = !isEdit && state.activeChannel === 'audio';
     const defaultCat =
       (src && src.category) ||
       state.selectedCategory ||
-      (isInAudioChannel
+      (isAudioMode
         ? '產品課程'
         : (window.APP_CONFIG && window.APP_CONFIG.DEFAULT_CATEGORIES && window.APP_CONFIG.DEFAULT_CATEGORIES[0]) || '營養保健（紐崔萊）');
-    const defaultType =
-      (src && src.contentType) ||
-      (isInAudioChannel ? '錄音檔' : state.selectedContentType || '421故事');
+    const defaultType = isAudioMode
+      ? '錄音檔'
+      : ((src && src.contentType) || state.selectedContentType || '421故事');
 
     $('edit-id').value = isEdit ? item.id : '';
     $('edit-share-token').value = isEdit ? item.shareToken || '' : '';
@@ -2079,7 +2246,7 @@
     const audioCats = (window.APP_CONFIG && window.APP_CONFIG.AUDIO_CATEGORIES) || [];
     const existingCats = state.items.flatMap((i) => splitMulti(i.category));
     const ordered =
-      state.activeChannel === 'audio'
+      state.editorMode === 'audio'
         ? [...audioCats, ...storyCats, ...existingCats]
         : [...storyCats, ...audioCats, ...existingCats];
     const cats = Array.from(new Set(ordered));
@@ -2135,9 +2302,13 @@
   }
 
   function renderEditorTypeChips() {
-    const defaultTypes = (window.APP_CONFIG && window.APP_CONFIG.CONTENT_TYPES) || [];
+    const defaultTypes = ((window.APP_CONFIG && window.APP_CONFIG.CONTENT_TYPES) || []).filter(
+      (t) => state.editorMode === 'audio' || t !== '錄音檔'
+    );
     const selected = splitMulti($('edit-content-type').value);
-    const allTypes = Array.from(new Set([...defaultTypes, ...selected]));
+    const allTypes = Array.from(new Set([...defaultTypes, ...selected])).filter(
+      (t) => state.editorMode === 'audio' || t !== '錄音檔'
+    );
     const wrap = $('editor-type-chips');
 
     wrap.innerHTML = allTypes
