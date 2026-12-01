@@ -337,9 +337,29 @@
     });
   }
 
-  async function uploadFile(file, enableImageCompress = true, onProgress = null) {
-    const maxMb = file.type.startsWith('video/')
-      ? 18
+  async function ensureItemFolder(folderName, mediaType = 'video') {
+    if (isDemoMode()) {
+      return {
+        ok: true,
+        folderName: folderName || '未命名資料',
+        folderPath: `緯宸依潔資料庫/影片/${folderName || '未命名資料'}`,
+        folderUrl: 'https://drive.google.com/drive/my-drive'
+      };
+    }
+    const session = getSession();
+    if (!session || session.role !== 'admin') throw new Error('需要管理員權限');
+    return await postGAS({
+      action: 'ensureItemFolder',
+      token: session.token,
+      folderName: String(folderName || '').trim(),
+      mediaType
+    });
+  }
+
+  async function uploadFile(file, enableImageCompress = true, onProgress = null, folderMeta = {}) {
+    const isVideo = file.type.startsWith('video/');
+    const maxMb = isVideo
+      ? 22
       : (window.APP_CONFIG && window.APP_CONFIG.MAX_UPLOAD_MB) || 18;
     if (typeof onProgress === 'function') onProgress(3, 'preparing');
     const processed = await compressImageIfNeeded(file, enableImageCompress);
@@ -373,6 +393,8 @@
         token: session.token,
         fileName: processed.name,
         mimeType: processed.type || 'application/octet-stream',
+        folderName: String(folderMeta.folderName || '').trim(),
+        mediaType: folderMeta.mediaType || (isVideo ? 'video' : processed.type === 'application/pdf' ? 'pdf' : 'image'),
         base64
       },
       onProgress
@@ -485,6 +507,7 @@
     syncItems,
     saveItem,
     deleteItem,
+    ensureItemFolder,
     uploadFile,
     fetchFileBlob,
     getPublicItem

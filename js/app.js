@@ -1857,8 +1857,9 @@
 
   function openLargeVideoModal(file) {
     const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+    const title = ($('edit-title')?.value || '').trim() || '未命名資料';
     $('large-video-desc').textContent =
-      `這支影片「${file.name}」大小為 ${sizeMb} MB（超過網頁直傳 18 MB 上限）。請點下方直接開啟雲端上傳（不限大小），上傳完複製連結貼在下面即可在頁內直接播放！`;
+      `這支影片「${file.name}」大小為 ${sizeMb} MB（超過網頁直傳 22 MB 上限）。點步驟 1A 會自動在「緯宸依潔資料庫 / 影片 / ${title}」建好專屬資料夾並直接開啟，上傳完複製連結貼在下面即可！`;
     $('large-video-url-input').value = '';
     $('large-video-modal').classList.remove('hidden');
   }
@@ -2240,18 +2241,24 @@
       status.textContent = '';
       let okCount = 0;
 
+      const folderName = ($('edit-title')?.value || '').trim();
       for (let i = 0; i < files.length; i++) {
         try {
-          const uploaded = await window.API.uploadFile(files[i], compress, (pct, phase) => {
-            const overall = Math.round(((i + pct / 100) / files.length) * 100);
-            const phaseText = phase === 'processing' ? '雲端寫入中' : '上傳中';
-            setUploadProgress(
-              'image',
-              true,
-              `第 ${i + 1} / ${files.length} 張（${phaseText}）`,
-              overall
-            );
-          });
+          const uploaded = await window.API.uploadFile(
+            files[i],
+            compress,
+            (pct, phase) => {
+              const overall = Math.round(((i + pct / 100) / files.length) * 100);
+              const phaseText = phase === 'processing' ? '雲端寫入中' : '上傳中';
+              setUploadProgress(
+                'image',
+                true,
+                `第 ${i + 1} / ${files.length} 張（${phaseText}）`,
+                overall
+              );
+            },
+            { folderName, mediaType: 'image' }
+          );
           state.editingImages.push(uploaded.driveUrl);
           $('edit-images-text').value = state.editingImages.join('\n');
           renderEditingImages();
@@ -2263,38 +2270,44 @@
       }
       setUploadProgress('image', true, `已完成上傳 ${okCount} 張照片`, 100);
       setTimeout(() => setUploadProgress('image', false), 1400);
-      status.textContent = okCount > 0 ? `已加入 ${okCount} 張照片` : '';
+      status.textContent = okCount > 0 ? `已加入 ${okCount} 張照片（已歸檔至專屬資料夾）` : '';
       e.target.value = '';
     });
 
-    // 短影片直接上傳（<= 18MB 顯示即時進度條；> 18MB 自動彈出大影片引導視窗）
+    // 短影片直接上傳（<= 22MB 顯示進度條直傳至專屬資料夾；> 22MB 自動彈出引導視窗）
     $('edit-video-file-input')?.addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       e.target.value = '';
 
-      if (file.size > 18 * 1024 * 1024) {
+      if (file.size > 22 * 1024 * 1024) {
         openLargeVideoModal(file);
         return;
       }
 
+      const folderName = ($('edit-title')?.value || '').trim();
       const status = $('edit-video-upload-status');
       status.textContent = '';
       setUploadProgress('video', true, '準備上傳影片...', 3);
       try {
-        const uploaded = await window.API.uploadFile(file, false, (pct, phase) => {
-          const msg =
-            phase === 'processing'
-              ? '影片已送出，Google Drive 寫入中...'
-              : '正在上傳影片至 Google Drive...';
-          setUploadProgress('video', true, msg, pct);
-        });
+        const uploaded = await window.API.uploadFile(
+          file,
+          false,
+          (pct, phase) => {
+            const msg =
+              phase === 'processing'
+                ? '影片已送出，正在歸檔至 Google Drive...'
+                : '正在上傳影片至專屬資料夾...';
+            setUploadProgress('video', true, msg, pct);
+          },
+          { folderName, mediaType: 'video' }
+        );
         $('edit-video-url').value = uploaded.driveUrl;
         saveEditorDraft();
         setUploadProgress('video', true, '影片上傳完成！', 100);
         setTimeout(() => setUploadProgress('video', false), 1500);
         status.textContent = `已上傳：${uploaded.fileName}（頁內可直接播放）`;
-        showToast('影片已成功上傳至 Google Drive', 'success');
+        showToast('影片已歸檔至緯宸依潔資料庫/影片', 'success');
       } catch (err) {
         setUploadProgress('video', false);
         if (err && err.code === 'FILE_TOO_LARGE') {
@@ -2305,7 +2318,30 @@
       }
     });
 
-    // 大影片引導視窗事件
+    // 大影片引導視窗事件：點步驟 1A 自動在「緯宸依潔資料庫/影片」建好同名資料夾並直接開啟！
+    $('btn-large-video-open-folder')?.addEventListener('click', async () => {
+      const btn = $('btn-large-video-open-folder');
+      const folderName = ($('edit-title')?.value || '').trim();
+      btn.disabled = true;
+      btn.textContent = '正在建立專屬資料夾...';
+      // 先同步開啟分頁，避免 iOS Safari 擋掉非同步彈窗
+      const newWin = window.open('about:blank', '_blank');
+      try {
+        const res = await window.API.ensureItemFolder(folderName, 'video');
+        showToast(`已開啟資料夾：${res.folderPath || res.folderName}`, 'success', 3000);
+        if (newWin && !newWin.closed) {
+          newWin.location.href = res.folderUrl;
+        } else {
+          window.location.href = res.folderUrl;
+        }
+      } catch (err) {
+        if (newWin && !newWin.closed) newWin.close();
+        showToast('建立資料夾失敗：' + (err.message || '請確認 Apps Script 已更新'), 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '步驟 1A：自動建立專屬資料夾並開啟上傳';
+      }
+    });
     $('large-video-close')?.addEventListener('click', closeLargeVideoModal);
     $('large-video-modal')?.addEventListener('click', (e) => {
       if (e.target === $('large-video-modal')) closeLargeVideoModal();
@@ -2343,10 +2379,16 @@
       status.textContent = '';
       setUploadProgress('pdf', true, '正在上傳 PDF...', 5);
       try {
-        const uploaded = await window.API.uploadFile(file, false, (pct, phase) => {
-          const msg = phase === 'processing' ? 'Google Drive 寫入中...' : '正在上傳 PDF...';
-          setUploadProgress('pdf', true, msg, pct);
-        });
+        const folderName = ($('edit-title')?.value || '').trim();
+        const uploaded = await window.API.uploadFile(
+          file,
+          false,
+          (pct, phase) => {
+            const msg = phase === 'processing' ? 'Google Drive 寫入中...' : '正在上傳 PDF...';
+            setUploadProgress('pdf', true, msg, pct);
+          },
+          { folderName, mediaType: 'pdf' }
+        );
         $('edit-pdf-url').value = uploaded.driveUrl;
         saveEditorDraft();
         setUploadProgress('pdf', true, 'PDF 上傳完成！', 100);

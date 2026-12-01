@@ -14,8 +14,8 @@
  */
 
 const SHEET_NAME = '資料表';
-const UPLOAD_FOLDER_NAME = '緯宸資料庫_檔案上傳區';
-const MAX_PROXY_BYTES = 20 * 1024 * 1024; // 單檔代理讀取上限 20MB
+const UPLOAD_FOLDER_NAME = '緯宸依潔資料庫';
+const MAX_PROXY_BYTES = 25 * 1024 * 1024; // 單檔上傳與代理上限 25MB
 
 const HEADERS = [
   'id',           // A: 系統唯一編號
@@ -151,6 +151,8 @@ function doPost(e) {
         return handleDeleteItem_(req);
       case 'uploadFile':
         return handleUploadFile_(req);
+      case 'ensureItemFolder':
+        return handleEnsureItemFolder_(req);
       case 'getFile':
         return handleGetFile_(req);
       case 'getPublicItem':
@@ -591,6 +593,67 @@ function handleDeleteItem_(req) {
  * Google Drive 檔案上傳與離線代理讀取
  * ============================================================================ */
 
+function getRootUploadFolder_() {
+  const props = PropertiesService.getScriptProperties();
+  const folderId = props.getProperty('WEICHEN_YIJIE_FOLDER_ID');
+  if (folderId) {
+    try {
+      return DriveApp.getFolderById(folderId);
+    } catch (e) {
+      // 資料夾被刪除則重新建立
+    }
+  }
+  const existing = DriveApp.getFoldersByName(UPLOAD_FOLDER_NAME);
+  const folder = existing.hasNext() ? existing.next() : DriveApp.createFolder(UPLOAD_FOLDER_NAME);
+  props.setProperty('WEICHEN_YIJIE_FOLDER_ID', folder.getId());
+  // 自動預先建好「照片」與「影片」兩個主資料夾
+  getOrCreateChildFolder_(folder, '照片');
+  getOrCreateChildFolder_(folder, '影片');
+  return folder;
+}
+
+function getOrCreateChildFolder_(parent, name) {
+  const it = parent.getFoldersByName(name);
+  return it.hasNext() ? it.next() : parent.createFolder(name);
+}
+
+function getOrCreateItemFolder_(rawName, mediaType) {
+  const root = getRootUploadFolder_();
+  const bucketName = mediaType === 'video' ? '影片' : mediaType === 'pdf' ? '檔案' : '照片';
+  const bucketFolder = getOrCreateChildFolder_(root, bucketName);
+
+  let safeName = String(rawName || '')
+    .replace(/[\\/:*?"<>|\r\n]+/g, ' ')
+    .trim()
+    .slice(0, 60);
+  if (!safeName) {
+    const d = new Date();
+    safeName = '未命名資料_' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+  }
+  const sub = getOrCreateChildFolder_(bucketFolder, safeName);
+  try {
+    sub.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (e) {}
+  return { sub: sub, bucketName: bucketName };
+}
+
+function handleEnsureItemFolder_(req) {
+  const session = requireAuth_(req.token, true);
+  if (!session) return jsonResponse_({ ok: false, error: '需要管理員權限', code: 'FORBIDDEN' });
+
+  const mediaType = req.mediaType || 'video';
+  const res = getOrCreateItemFolder_(req.folderName || '', mediaType);
+  const id = res.sub.getId();
+  return jsonResponse_({
+    ok: true,
+    folderId: id,
+    folderName: res.sub.getName(),
+    bucketName: res.bucketName,
+    folderPath: UPLOAD_FOLDER_NAME + '/' + res.bucketName + '/' + res.sub.getName(),
+    folderUrl: 'https://drive.google.com/drive/folders/' + id
+  });
+}
+
 function handleUploadFile_(req) {
   const session = requireAuth_(req.token, true);
   if (!session) return jsonResponse_({ ok: false, error: '需要管理員權限才能上傳檔案', code: 'FORBIDDEN' });
@@ -601,28 +664,18 @@ function handleUploadFile_(req) {
 
   if (!base64) return jsonResponse_({ ok: false, error: '缺少檔案內容' });
 
-  const props = PropertiesService.getScriptProperties();
-  const folderId = props.getProperty('DRIVE_FOLDER_ID');
-  let folder;
-  if (folderId) {
-    try {
-      folder = DriveApp.getFolderById(folderId);
-    } catch (e) {
-      folder = DriveApp.createFolder(UPLOAD_FOLDER_NAME);
-      props.setProperty('DRIVE_FOLDER_ID', folder.getId());
-    }
-  } else {
-    folder = DriveApp.createFolder(UPLOAD_FOLDER_NAME);
-    props.setProperty('DRIVE_FOLDER_ID', folder.getId());
-  }
+  const mediaType = req.mediaType ||
+    (mimeType.indexOf('video/') === 0 ? 'video' : mimeType === 'application/pdf' ? 'pdf' : 'image');
+  const folderInfo = getOrCreateItemFolder_(req.folderName || '', mediaType);
+  const targetFolder = folderInfo.sub;
 
   const bytes = Utilities.base64Decode(base64);
   if (bytes.length > MAX_PROXY_BYTES) {
-    return jsonResponse_({ ok: false, error: '檔案超過大小上限 (20MB)' });
+    return jsonResponse_({ ok: false, error: '檔案超過大小上限 (25MB)' });
   }
 
   const blob = Utilities.newBlob(bytes, mimeType, fileName);
-  const file = folder.createFile(blob);
+  const file = targetFolder.createFile(blob);
 
   // 設為知道連結的使用者可檢視（方便直接點開或分享）
   try {
@@ -636,6 +689,9 @@ function handleUploadFile_(req) {
     ok: true,
     fileId: fileId,
     driveUrl: 'https://drive.google.com/file/d/' + fileId + '/view',
+    folderName: targetFolder.getName(),
+    folderPath: UPLOAD_FOLDER_NAME + '/' + folderInfo.bucketName + '/' + targetFolder.getName(),
+    folderUrl: 'https://drive.google.com/drive/folders/' + targetFolder.getId(),
     fileName: file.getName(),
     mimeType: file.getMimeType(),
     size: file.getSize()

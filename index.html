@@ -400,7 +400,7 @@
         <div class="upload-box">
           <div class="upload-box-header">
             <span>影片分享（支援頁內直接播放）</span>
-            <span class="field-hint">18MB 內直傳・大檔自動引導</span>
+            <span class="field-hint">22MB 內直傳・大檔自動建資料夾</span>
           </div>
           <label class="upload-drop-btn video-drop-btn">
             <svg viewBox="0 0 24 24" class="svg-ico"><polygon points="5 3 19 12 5 21 5 3"/></svg>
@@ -531,12 +531,12 @@
         </button>
       </div>
       <p id="large-video-desc" class="large-video-desc">
-        這支影片超過網頁直傳 18 MB 上限。請點下方開啟雲端上傳（完全不限大小），上傳後複製連結貼在下方即可在頁內直接播放！
+        這支影片超過網頁直傳 22 MB 上限。點下方會自動在「緯宸依潔資料庫 / 影片」建好這筆資料的專屬資料夾並直接開啟，上傳完貼上連結即可頁內播放！
       </p>
       <div class="large-video-btns">
-        <a href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener" class="btn btn-primary btn-block">
-          步驟 1A：開啟 Google Drive 上傳影片
-        </a>
+        <button id="btn-large-video-open-folder" type="button" class="btn btn-primary btn-block">
+          步驟 1A：自動建立專屬資料夾並開啟上傳
+        </button>
         <a href="https://studio.youtube.com/" target="_blank" rel="noopener" class="btn btn-sage btn-block">
           步驟 1B：開啟 YouTube 上傳（設「不公開」播最順）
         </a>
