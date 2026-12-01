@@ -114,6 +114,61 @@
     }
   }
 
+  function getDirectStreamCandidates(url) {
+    const driveId = window.API && window.API.extractDriveId ? window.API.extractDriveId(url) : '';
+    if (driveId) {
+      return [
+        `https://drive.usercontent.google.com/download?id=${driveId}&export=download&confirm=t`,
+        `https://docs.google.com/uc?export=open&id=${driveId}`
+      ];
+    }
+    return [url];
+  }
+
+  async function tryAttachAndPlay(srcUrl, resumeSec, isExplicitSeek, onNotify) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const cleanup = () => {
+        audio.removeEventListener('canplay', onCanPlay);
+        audio.removeEventListener('loadedmetadata', onMeta);
+        audio.removeEventListener('error', onErr);
+      };
+      const onMeta = () => {
+        if (resumeSec > 2 && (!audio.duration || resumeSec < audio.duration - 3)) {
+          try {
+            audio.currentTime = resumeSec;
+          } catch {}
+          if (!isExplicitSeek) {
+            onNotify(`已從上次進度 ${formatTime(resumeSec)} 接續播放`, 'success', 2000);
+          }
+        }
+      };
+      const onCanPlay = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        audio.play().then(resolve).catch(resolve);
+      };
+      const onErr = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error('串流來源無法播放'));
+      };
+
+      audio.addEventListener('loadedmetadata', onMeta, { once: true });
+      audio.addEventListener('canplay', onCanPlay, { once: true });
+      audio.addEventListener('error', onErr, { once: true });
+
+      const savedRate = Number(localStorage.getItem(SPEED_KEY) || 1);
+      audio.src = srcUrl;
+      audio.playbackRate = SPEEDS.includes(savedRate) ? savedRate : 1;
+      audio.load();
+      // 同步觸發 play() 以保留手機瀏覽器的使用者點擊手勢權限
+      audio.play().catch(() => {});
+    });
+  }
+
   async function playTrack({ url, title, subtitle = '', itemId = '', publicContext = null, startAt = null, onNotify = () => {} }) {
     const key = window.OfflineDB.normalizeFileKey(url);
     if (!key) return;
@@ -134,44 +189,54 @@
 
     currentTrack = { key, url, title: title || '語音錄音', subtitle, itemId, publicContext };
     updateUI();
-    onNotify('正在載入錄音檔（載完即支援離線與背景播放）...', 'info', 2400);
 
+    const resumeSec = Number.isFinite(startAt) ? startAt : getTrackProgress(key);
+    const isExplicitSeek = Number.isFinite(startAt);
+
+    // 1. 優先檢查本機離線快取（0 秒秒播，完全離線可用）
+    try {
+      const cached = await window.OfflineDB.getFile(url);
+      if (cached && cached.blob) {
+        if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
+        currentBlobUrl = URL.createObjectURL(cached.blob);
+        await tryAttachAndPlay(currentBlobUrl, resumeSec, isExplicitSeek, onNotify);
+        updateMediaSession();
+        updateUI();
+        return;
+      }
+    } catch {}
+
+    if (!navigator.onLine) {
+      onNotify('目前處於離線狀態，此錄音尚未離線保存', 'warn');
+      stop();
+      return;
+    }
+
+    // 2. 線上直接串流 Google Drive（完全不限 25MB！1 秒開播、支援關螢幕背景續播！）
+    onNotify('正在緩衝錄音（支援關螢幕背景播放）...', 'info', 2000);
+    const candidates = getDirectStreamCandidates(url);
+    for (const streamUrl of candidates) {
+      try {
+        await tryAttachAndPlay(streamUrl, resumeSec, isExplicitSeek, onNotify);
+        updateMediaSession();
+        updateUI();
+        return;
+      } catch {
+        // 嘗試下一個串流備援網址
+      }
+    }
+
+    // 3. 最後備援：25MB 內透過 Apps Script 代理讀取
     try {
       const rec = await window.API.fetchFileBlob(url, { publicContext, saveToCache: true });
       if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
       currentBlobUrl = URL.createObjectURL(rec.blob);
-      audio.src = currentBlobUrl;
-
-      const savedRate = Number(localStorage.getItem(SPEED_KEY) || 1);
-      audio.playbackRate = SPEEDS.includes(savedRate) ? savedRate : 1;
-
-      const resumeSec = Number.isFinite(startAt) ? startAt : getTrackProgress(key);
-
-      await new Promise((resolve) => {
-        const onReady = () => {
-          audio.removeEventListener('loadedmetadata', onReady);
-          if (resumeSec > 2 && (!audio.duration || resumeSec < audio.duration - 3)) {
-            audio.currentTime = resumeSec;
-            if (!Number.isFinite(startAt)) {
-              onNotify(`已從上次進度 ${formatTime(resumeSec)} 接續播放`, 'success', 2000);
-            }
-          }
-          resolve();
-        };
-        audio.addEventListener('loadedmetadata', onReady, { once: true });
-        audio.load();
-      });
-
-      await audio.play();
+      await tryAttachAndPlay(currentBlobUrl, resumeSec, isExplicitSeek, onNotify);
       updateMediaSession();
       updateUI();
     } catch (err) {
-      console.warn('原生錄音播放失敗:', err);
-      onNotify(
-        '錄音檔超過 25MB 或無法直接載入，請點擊錄音旁的「雲端開啟」播放',
-        'warn',
-        4000
-      );
+      console.warn('錄音播放失敗:', err);
+      onNotify('此錄音格式或權限無法直連串流，請點右側「雲端開啟」播放', 'warn', 4000);
       stop();
     }
   }
