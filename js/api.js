@@ -373,7 +373,13 @@
     const mimeType = file.type || 'application/octet-stream';
     const mediaType =
       folderMeta.mediaType ||
-      (mimeType.startsWith('video/') ? 'video' : mimeType === 'application/pdf' ? 'pdf' : 'image');
+      (mimeType.startsWith('video/')
+        ? 'video'
+        : mimeType.startsWith('audio/')
+        ? 'audio'
+        : mimeType === 'application/pdf'
+        ? 'pdf'
+        : 'image');
 
     if (typeof onProgress === 'function') onProgress(3, 'preparing');
 
@@ -439,6 +445,7 @@
 
   async function uploadFile(file, enableImageCompress = true, onProgress = null, folderMeta = {}) {
     const isVideo = file.type.startsWith('video/');
+    const isAudio = file.type.startsWith('audio/');
     if (typeof onProgress === 'function') onProgress(2, 'preparing');
     const processed = await compressImageIfNeeded(file, enableImageCompress);
 
@@ -458,16 +465,15 @@
     const session = getSession();
     if (!session || session.role !== 'admin') throw new Error('需要管理員權限');
 
-    // 影片檔或大於 12MB 的檔案：自動啟用「擁有者 5TB 預授權直傳」（無上限＋真實進度條）
-    if (isVideo || processed.size > 12 * 1024 * 1024) {
+    // 影片檔、錄音檔或大於 12MB 的檔案：自動啟用「擁有者 5TB 預授權直傳」（無上限＋真實進度條）
+    if (isVideo || isAudio || processed.size > 12 * 1024 * 1024) {
       try {
         const directRes = await uploadDirectToOwnerDrive(processed, onProgress, folderMeta);
-        if (!isVideo && processed.size <= 15 * 1024 * 1024) {
+        if (!isVideo && processed.size <= 20 * 1024 * 1024) {
           await window.OfflineDB.saveFile(directRes.driveUrl, processed, directRes.fileName, directRes.mimeType);
         }
         return directRes;
       } catch (directErr) {
-        // 若檔案小於 20MB 且直傳失敗，自動退回 GAS 通道；大於 20MB 則拋出 FILE_TOO_LARGE 開啟手動引導
         if (processed.size > 20 * 1024 * 1024) {
           const err = new Error(directErr.message || '大檔直傳失敗');
           err.code = 'FILE_TOO_LARGE';
@@ -485,13 +491,15 @@
         mimeType: processed.type || 'application/octet-stream',
         categoryName: String(folderMeta.categoryName || '').trim(),
         folderName: String(folderMeta.folderName || '').trim(),
-        mediaType: folderMeta.mediaType || (isVideo ? 'video' : processed.type === 'application/pdf' ? 'pdf' : 'image'),
+        mediaType:
+          folderMeta.mediaType ||
+          (isVideo ? 'video' : isAudio ? 'audio' : processed.type === 'application/pdf' ? 'pdf' : 'image'),
         base64
       },
       onProgress
     );
 
-    if (!processed.type.startsWith('video/')) {
+    if (!isVideo && processed.size <= 20 * 1024 * 1024) {
       await window.OfflineDB.saveFile(data.driveUrl, processed, data.fileName, data.mimeType);
     }
     return data;

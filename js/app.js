@@ -15,6 +15,7 @@
     image: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
     file: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>',
     video: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><polygon points="5 3 19 12 5 21 5 3"/></svg>',
+    mic: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>',
     star: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
     copy: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
     lock: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
@@ -37,6 +38,7 @@
 
     editingImages: [],
     editingVideos: [],
+    editingAudios: [],
     isBatchDownloading: false,
     packMode: false,
     packSelectedIds: []
@@ -49,6 +51,7 @@
     registerServiceWorker();
     applySiteBranding();
     window.MediaViewer.initViewerEvents();
+    window.AudioPlayer?.initPlayerEvents();
     bindGlobalEvents();
     updateNetworkStatus();
 
@@ -181,6 +184,27 @@
       .split(/[\r\n,]+/)
       .map((s) => s.trim())
       .filter(Boolean);
+  }
+
+  function getItemAudios(item) {
+    if (!item) return [];
+    if (Array.isArray(item.audios) && item.audios.length > 0) {
+      return item.audios.map((s) => String(s || '').trim()).filter(Boolean);
+    }
+    return String(item.audioUrl || '')
+      .split(/[\r\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  function renderStoryWithTimestamps(summary, hasAudio) {
+    const safe = escapeHtml(summary);
+    if (!hasAudio) return safe;
+    // 自動將 05:30 或 1:12:45 轉換成可點擊跳轉的金色時間膠囊
+    return safe.replace(/\b(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\b/g, (match, h, m, s) => {
+      const totalSec = (h ? Number(h) * 3600 : 0) + Number(m) * 60 + Number(s);
+      return `<button type="button" class="timestamp-pill" data-seek-sec="${totalSec}">⏱ ${match}</button>`;
+    });
   }
 
   function extractYouTubeId(url) {
@@ -720,6 +744,10 @@
                 const vc = getItemVideos(item).length;
                 return vc > 0 ? `<span class="badge badge-glass">${ICONS.video} ${vc > 1 ? vc : '影片'}</span>` : '';
               })()}
+              ${(() => {
+                const ac = getItemAudios(item).length;
+                return ac > 0 ? `<span class="badge badge-glass">${ICONS.mic} ${ac > 1 ? ac : '錄音'}</span>` : '';
+              })()}
             </div>
           </div>
 
@@ -995,6 +1023,8 @@
       pdfUrl: $('edit-pdf-url').value,
       videos: state.editingVideos,
       videoUrl: state.editingVideos[0] || '',
+      audios: state.editingAudios,
+      audioUrl: state.editingAudios[0] || '',
       externalUrl: $('edit-external-url').value,
       featured: $('edit-featured').checked,
       allowShare: $('edit-allow-share').checked,
@@ -1163,27 +1193,81 @@
     document.body.style.overflow = '';
   }
 
+  function buildVideoPosterHtml(url, title) {
+    const yt = extractYouTubeId(url);
+    const gd = !yt ? window.API.extractDriveId(url) : '';
+    const thumbSrc = yt
+      ? `https://i.ytimg.com/vi/${escapeHtml(yt)}/hqdefault.jpg`
+      : gd
+      ? `https://lh3.googleusercontent.com/d/${escapeHtml(gd)}=w960`
+      : '';
+
+    if (!yt && !gd) {
+      return `<div class="video-offline-note"><a class="btn btn-outline btn-sm" href="${escapeHtml(url)}" target="_blank" rel="noopener">開啟外部影片連結</a></div>`;
+    }
+
+    return `
+      <div class="video-poster" data-play-video-url="${escapeHtml(url)}">
+        ${thumbSrc ? `<img src="${thumbSrc}" alt="${escapeHtml(title)}" loading="lazy" onerror="this.style.display='none'" />` : ''}
+        <div class="video-play-overlay">
+          <div class="video-play-circle">
+            <svg viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          </div>
+          <span class="video-play-hint">點擊播放${yt ? ' YouTube ' : ' '}影片</span>
+        </div>
+      </div>
+      ${
+        gd
+          ? `<a class="video-fallback-link" href="${escapeHtml(url)}" target="_blank" rel="noopener">於 Google Drive 全螢幕開啟（載入最穩定）</a>`
+          : ''
+      }`;
+  }
+
+  function mountVideoIframeInto(stageEl, url, title) {
+    if (!stageEl) return;
+    if (!navigator.onLine) {
+      stageEl.innerHTML = '<div class="video-offline-note">目前處於離線狀態，連網後即可於頁內直接播放影片</div>';
+      return;
+    }
+    const yt = extractYouTubeId(url);
+    const gd = !yt ? window.API.extractDriveId(url) : '';
+    const src = yt
+      ? `https://www.youtube.com/embed/${escapeHtml(yt)}?rel=0&autoplay=1`
+      : gd
+      ? `https://drive.google.com/file/d/${escapeHtml(gd)}/preview`
+      : '';
+    if (!src) {
+      stageEl.innerHTML = `<div class="video-offline-note"><a class="btn btn-outline btn-sm" href="${escapeHtml(url)}" target="_blank" rel="noopener">開啟外部影片連結</a></div>`;
+      return;
+    }
+
+    stageEl.innerHTML = `
+      <div class="video-aspect">
+        <div class="video-loading-overlay">
+          <div class="spinner-ring"></div>
+          <span>正在緩衝載入影片...</span>
+        </div>
+        <iframe src="${src}" title="${escapeHtml(title)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe>
+      </div>
+      ${
+        gd
+          ? `<a class="video-fallback-link" href="${escapeHtml(url)}" target="_blank" rel="noopener">若手機載入較慢，點此改於 Google Drive 全螢幕開啟</a>`
+          : ''
+      }`;
+
+    const iframe = stageEl.querySelector('iframe');
+    const loader = stageEl.querySelector('.video-loading-overlay');
+    if (iframe && loader) {
+      iframe.addEventListener('load', () => loader.remove(), { once: true });
+      setTimeout(() => loader.remove(), 6000);
+    }
+  }
+
   function buildItemDetailHtml(item, isPublicView, options = {}) {
     const { hideFooterCard = false } = options;
     const imgCount = (item.images || []).length;
     const videos = getItemVideos(item);
-
-    const buildVideoFrameHtml = (url) => {
-      const yt = extractYouTubeId(url);
-      const gd = !yt ? window.API.extractDriveId(url) : '';
-      if (yt) {
-        return `<div class="video-aspect">
-          <iframe src="https://www.youtube.com/embed/${escapeHtml(yt)}?rel=0" title="${escapeHtml(item.title)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe>
-        </div>`;
-      }
-      if (gd) {
-        return `<div class="video-aspect">
-          <iframe src="https://drive.google.com/file/d/${escapeHtml(gd)}/preview" title="${escapeHtml(item.title)}" allow="autoplay; fullscreen" allowfullscreen loading="lazy"></iframe>
-        </div>
-        <a class="video-fallback-link" href="${escapeHtml(url)}" target="_blank" rel="noopener">若影片正在轉檔或無法內嵌播放，點此於 Google Drive 開啟</a>`;
-      }
-      return `<div class="video-offline-note"><a class="btn btn-outline btn-sm" href="${escapeHtml(url)}" target="_blank" rel="noopener">開啟外部影片連結</a></div>`;
-    };
+    const audios = getItemAudios(item);
 
     return `
       <h2 class="detail-title">${escapeHtml(item.title)}</h2>
@@ -1196,6 +1280,36 @@
                </div>
                ${imgCount > 1 && imgCount <= 12 ? '<div class="gallery-dots" id="detail-gallery-dots"></div>' : ''}
                ${imgCount > 1 ? '<div class="gallery-thumbs" id="detail-gallery-thumbs"></div>' : ''}
+             </div>`
+          : ''
+      }
+
+      ${
+        audios.length > 0
+          ? `<div class="detail-audio-box" id="detail-audio-box">
+               ${audios
+                 .map((aUrl, idx) => {
+                   const key = window.OfflineDB.normalizeFileKey(aUrl);
+                   const resumeSec = window.AudioPlayer ? window.AudioPlayer.getTrackProgress(key) : 0;
+                   const subText =
+                     resumeSec > 3
+                       ? `上次聽到 ${window.AudioPlayer.formatTime(resumeSec)} · 點擊接續背景播放`
+                       : '支援背景播放・倍速・離線聽課';
+                   return `
+                   <div class="audio-track-card">
+                     <div class="audio-track-left" data-play-audio-idx="${idx}">
+                       <button type="button" class="audio-track-play" aria-label="播放錄音">
+                         <svg viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                       </button>
+                       <div class="audio-track-info">
+                         <div class="audio-track-title">${audios.length > 1 ? `錄音 ${idx + 1} · ` : ''}${escapeHtml(item.title)}</div>
+                         <div class="audio-track-sub">${subText}</div>
+                       </div>
+                     </div>
+                     <a class="audio-track-ext" href="${escapeHtml(aUrl)}" target="_blank" rel="noopener">雲端開啟</a>
+                   </div>`;
+                 })
+                 .join('')}
              </div>`
           : ''
       }
@@ -1218,7 +1332,7 @@
                <div id="detail-video-stage">
                  ${
                    navigator.onLine
-                     ? buildVideoFrameHtml(videos[0])
+                     ? buildVideoPosterHtml(videos[0], item.title)
                      : '<div class="video-offline-note">目前處於離線狀態，連網後即可於頁內直接播放影片</div>'
                  }
                </div>
@@ -1230,10 +1344,10 @@
         item.summary
           ? `<div class="detail-story-box">
                <div class="detail-story-head">
-                 <span>故事與重點說明</span>
+                 <span>故事與重點說明${audios.length > 0 ? '（點擊時間可秒跳錄音）' : ''}</span>
                  <button class="btn btn-outline btn-xs" data-detail-act="copy-text" type="button">${ICONS.copy}<span>複製文案</span></button>
                </div>
-               <p class="detail-story-text">${escapeHtml(item.summary)}</p>
+               <p class="detail-story-text">${renderStoryWithTimestamps(item.summary, audios.length > 0)}</p>
              </div>`
           : ''
       }
@@ -1468,10 +1582,20 @@
       }
     }
 
-    // 多支影片頁籤切換
+    // 影片封面點擊播放 & 多支影片頁籤切換
     const videos = getItemVideos(item);
     const videoTabs = container.querySelector('#detail-video-tabs');
     const videoStage = container.querySelector('#detail-video-stage');
+    const bindPosterPlay = () => {
+      const poster = videoStage?.querySelector('[data-play-video-url]');
+      if (poster) {
+        poster.addEventListener('click', () => {
+          mountVideoIframeInto(videoStage, poster.dataset.playVideoUrl, item.title);
+        });
+      }
+    };
+    bindPosterPlay();
+
     if (videoTabs && videoStage && videos.length > 1) {
       videoTabs.querySelectorAll('[data-video-tab]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -1483,15 +1607,45 @@
             videoStage.innerHTML = '<div class="video-offline-note">目前處於離線狀態，連網後即可於頁內直接播放影片</div>';
             return;
           }
-          const yt = extractYouTubeId(url);
-          const gd = !yt ? window.API.extractDriveId(url) : '';
-          if (yt) {
-            videoStage.innerHTML = `<div class="video-aspect"><iframe src="https://www.youtube.com/embed/${escapeHtml(yt)}?rel=0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`;
-          } else if (gd) {
-            videoStage.innerHTML = `<div class="video-aspect"><iframe src="https://drive.google.com/file/d/${escapeHtml(gd)}/preview" allow="autoplay; fullscreen" allowfullscreen></iframe></div><a class="video-fallback-link" href="${escapeHtml(url)}" target="_blank" rel="noopener">若影片正在轉檔或無法內嵌播放，點此於 Google Drive 開啟</a>`;
-          } else {
-            videoStage.innerHTML = `<div class="video-offline-note"><a class="btn btn-outline btn-sm" href="${escapeHtml(url)}" target="_blank" rel="noopener">開啟外部影片連結</a></div>`;
-          }
+          videoStage.innerHTML = buildVideoPosterHtml(url, item.title);
+          bindPosterPlay();
+        });
+      });
+    }
+
+    // 錄音播放卡片 & 內文時間軸秒跳
+    const audios = getItemAudios(item);
+    if (audios.length > 0 && window.AudioPlayer) {
+      container.querySelectorAll('[data-play-audio-idx]').forEach((el) => {
+        el.addEventListener('click', () => {
+          const idx = Number(el.dataset.playAudioIdx);
+          const aUrl = audios[idx];
+          if (!aUrl) return;
+          window.AudioPlayer.playTrack({
+            url: aUrl,
+            title: audios.length > 1 ? `錄音 ${idx + 1} · ${item.title}` : item.title,
+            subtitle: item.category || '緯宸錄音庫',
+            itemId: item.id,
+            publicContext,
+            onNotify: showToast
+          });
+        });
+      });
+
+      container.querySelectorAll('[data-seek-sec]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const sec = Number(btn.dataset.seekSec);
+          window.AudioPlayer.seekToSeconds(
+            sec,
+            {
+              url: audios[0],
+              title: item.title,
+              subtitle: item.category || '緯宸錄音庫',
+              itemId: item.id,
+              publicContext
+            },
+            showToast
+          );
         });
       });
     }
@@ -1672,6 +1826,7 @@
     $('edit-summary').value = (src && src.summary) || '';
     $('edit-pdf-url').value = (src && src.pdfUrl) || '';
     $('edit-video-url').value = '';
+    $('edit-audio-url').value = '';
     $('edit-external-url').value = (src && src.externalUrl) || '';
     $('edit-featured').checked = src ? Boolean(src.featured) : false;
     $('edit-allow-share').checked = src ? src.allowShare !== false : true;
@@ -1683,12 +1838,15 @@
 
     state.editingImages = src && Array.isArray(src.images) ? [...src.images] : [];
     state.editingVideos = src ? getItemVideos(src) : [];
+    state.editingAudios = src ? getItemAudios(src) : [];
     $('edit-images-text').value = state.editingImages.join('\n');
     $('edit-image-upload-status').textContent = '';
     $('edit-video-upload-status').textContent = '';
+    $('edit-audio-upload-status').textContent = '';
     $('edit-pdf-upload-status').textContent = '';
     $('image-upload-progress')?.classList.add('hidden');
     $('video-upload-progress')?.classList.add('hidden');
+    $('audio-upload-progress')?.classList.add('hidden');
     $('pdf-upload-progress')?.classList.add('hidden');
 
     renderEditorCategoryChips();
@@ -1696,6 +1854,7 @@
     renderEditorTagChips();
     renderEditingImages();
     renderEditingVideos();
+    renderEditingAudios();
 
     $('editor-modal').classList.remove('hidden');
     document.body.style.overflow = 'hidden';
@@ -1942,6 +2101,55 @@
       btn.addEventListener('click', () => {
         state.editingVideos.splice(Number(btn.dataset.vremoveIdx), 1);
         renderEditingVideos();
+        saveEditorDraft();
+      });
+    });
+  }
+
+  function renderEditingAudios() {
+    const list = $('edit-audio-list');
+    if (!list) return;
+    if (state.editingAudios.length === 0) {
+      list.innerHTML = '';
+      return;
+    }
+    list.innerHTML = state.editingAudios
+      .map((u, idx) => {
+        const isDrive = Boolean(window.API.extractDriveId(u));
+        const label = isDrive ? 'Google Drive 錄音檔' : u;
+        return `
+        <div class="edit-video-row">
+          <div class="edit-video-meta">
+            <span class="edit-video-badge">錄音 ${idx + 1}</span>
+            <span class="edit-video-label" title="${escapeHtml(u)}">${escapeHtml(label)}</span>
+          </div>
+          <div class="edit-video-ctrls">
+            ${idx > 0 ? `<button type="button" class="edit-order-btn" data-amove-idx="${idx}" data-amove-dir="-1" title="往前移">‹</button>` : ''}
+            ${idx < state.editingAudios.length - 1 ? `<button type="button" class="edit-order-btn" data-amove-idx="${idx}" data-amove-dir="1" title="往後移">›</button>` : ''}
+            <button type="button" class="edit-order-btn" data-aremove-idx="${idx}" title="移除此錄音">✕</button>
+          </div>
+        </div>`;
+      })
+      .join('');
+
+    list.querySelectorAll('[data-amove-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.amoveIdx);
+        const target = idx + Number(btn.dataset.amoveDir);
+        if (target >= 0 && target < state.editingAudios.length) {
+          const tmp = state.editingAudios[idx];
+          state.editingAudios[idx] = state.editingAudios[target];
+          state.editingAudios[target] = tmp;
+          renderEditingAudios();
+          saveEditorDraft();
+        }
+      });
+    });
+
+    list.querySelectorAll('[data-aremove-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.editingAudios.splice(Number(btn.dataset.aremoveIdx), 1);
+        renderEditingAudios();
         saveEditorDraft();
       });
     });
@@ -2467,6 +2675,67 @@
       showToast('已加入影片清單', 'success', 1600);
     });
 
+    // 多支錄音檔直接上傳（直傳 5TB 緯宸依潔資料庫/錄音 + 真實進度條）
+    $('edit-audio-file-input')?.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (files.length === 0) return;
+      e.target.value = '';
+
+      const folderName = ($('edit-title')?.value || '').trim();
+      const categoryName = ($('edit-category')?.value || '').trim();
+      const status = $('edit-audio-upload-status');
+      status.textContent = '';
+      let okCount = 0;
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+        setUploadProgress('audio', true, `準備上傳第 ${i + 1}/${files.length} 支錄音 (${sizeMb} MB)...`, 3);
+        try {
+          const uploaded = await window.API.uploadFile(
+            file,
+            false,
+            (pct, phase) => {
+              const overall = Math.round(((i + pct / 100) / files.length) * 100);
+              const msg =
+                phase === 'processing'
+                  ? `第 ${i + 1}/${files.length} 支完成傳輸，歸檔中...`
+                  : `正在直傳第 ${i + 1}/${files.length} 支錄音 (${sizeMb} MB)...`;
+              setUploadProgress('audio', true, msg, overall);
+            },
+            { categoryName, folderName, mediaType: 'audio' }
+          );
+          state.editingAudios.push(uploaded.driveUrl);
+          renderEditingAudios();
+          saveEditorDraft();
+          okCount++;
+        } catch (err) {
+          setUploadProgress('audio', false);
+          showToast(`「${file.name}」上傳失敗：` + (err.message || '請稍後再試'), 'error');
+        }
+      }
+
+      if (okCount > 0) {
+        setUploadProgress('audio', true, `已完成上傳 ${okCount} 支錄音！`, 100);
+        setTimeout(() => setUploadProgress('audio', false), 1500);
+        status.textContent = `已新增 ${okCount} 支錄音（歸檔進緯宸依潔資料庫/錄音）`;
+        showToast(`已成功上傳 ${okCount} 支錄音`, 'success');
+      }
+    });
+
+    $('btn-add-audio-url')?.addEventListener('click', () => {
+      const url = $('edit-audio-url').value.trim();
+      if (!url) {
+        showToast('請先貼上 Google Drive 錄音檔連結', 'warn', 1800);
+        return;
+      }
+      state.editingAudios.push(url);
+      $('edit-audio-url').value = '';
+      renderEditingAudios();
+      saveEditorDraft();
+      showToast('已加入錄音清單', 'success', 1600);
+    });
+
     // 大影片引導視窗事件：點步驟 1A 自動在「緯宸依潔資料庫/影片」建好同名資料夾並直接開啟！
     $('btn-large-video-open-folder')?.addEventListener('click', async () => {
       const btn = $('btn-large-video-open-folder');
@@ -2564,11 +2833,16 @@
         .map((s) => s.trim())
         .filter(Boolean);
 
-      // 若輸入框還有尚未按「加入」的影片連結，儲存時貼心自動納入清單
+      // 若輸入框還有尚未按「加入」的影片/錄音連結，儲存時貼心自動納入清單
       const pendingVideoUrl = $('edit-video-url').value.trim();
       const finalVideos = [...state.editingVideos];
       if (pendingVideoUrl && !finalVideos.includes(pendingVideoUrl)) {
         finalVideos.push(pendingVideoUrl);
+      }
+      const pendingAudioUrl = $('edit-audio-url').value.trim();
+      const finalAudios = [...state.editingAudios];
+      if (pendingAudioUrl && !finalAudios.includes(pendingAudioUrl)) {
+        finalAudios.push(pendingAudioUrl);
       }
 
       const payload = {
@@ -2584,6 +2858,8 @@
         pdfUrl: $('edit-pdf-url').value.trim(),
         videoUrl: finalVideos[0] || '',
         videos: finalVideos,
+        audioUrl: finalAudios[0] || '',
+        audios: finalAudios,
         externalUrl: $('edit-external-url').value.trim(),
         featured: $('edit-featured').checked,
         allowShare: $('edit-allow-share').checked

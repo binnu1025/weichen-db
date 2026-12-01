@@ -1,4 +1,4 @@
-const CACHE_NAME = 'weichen-db-v3.0.2';
+const CACHE_NAME = 'weichen-db-v3.1.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -10,6 +10,7 @@ const APP_SHELL = [
   './js/api.js',
   './js/share.js',
   './js/viewer.js',
+  './js/audio-player.js',
   './js/app.js',
   './icons/icon-192.png',
   './icons/icon-512.png'

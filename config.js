@@ -2,9 +2,9 @@
  * 緯宸資料庫 - 系統設定檔
  */
 window.APP_CONFIG = {
-  APP_VERSION: 'v3.0.2',
+  APP_VERSION: 'v3.1.0',
   SITE_NAME: '緯宸資料庫',
-  SITE_SUBTITLE: '產品資料・421故事・經驗分享',
+  SITE_SUBTITLE: '產品資料・421故事・錄音庫',
 
   // Google Apps Script 網頁應用程式網址（結尾為 /exec）
   GAS_API_URL: 'https://script.google.com/macros/s/AKfycbzIkZTVzuER5eF4UnJFmNqpt2uvU9Wc_hWnsYymz1q8-3rTucYxJXEmKbe7blrCVrdM/exec',
@@ -19,6 +19,7 @@ window.APP_CONFIG = {
     '美容保養（雅芝）',
     '家潔用品',
     '品牌與事業故事',
+    '語音課程 / 錄音庫',
     '團隊工具與活動'
   ],
 
@@ -26,6 +27,7 @@ window.APP_CONFIG = {
   CONTENT_TYPES: [
     '421故事',
     '人物／品牌故事',
+    '錄音檔',
     '產品資料',
     '實驗對比',
     '圖片DM',

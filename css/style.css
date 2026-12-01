@@ -2413,3 +2413,282 @@ mark {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ===== v3.1.0：影片清晰封面點擊播放 & Podcast 錄音庫 ===== */
+
+/* 影片封面預覽（0.2秒出圖，告別 Google Drive 黑屏與上方白條） */
+.video-poster {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: linear-gradient(135deg, #1b4332 0%, #14221c 100%);
+  cursor: pointer;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.video-poster img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: brightness(0.76);
+  transition: transform 0.25s ease, filter 0.25s ease;
+}
+.video-poster:hover img {
+  transform: scale(1.03);
+  filter: brightness(0.84);
+}
+.video-play-overlay {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: #fff;
+}
+.video-play-circle {
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background: rgba(27, 67, 50, 0.88);
+  border: 2px solid rgba(246, 224, 174, 0.85);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(6px);
+}
+.video-play-circle svg {
+  width: 26px;
+  height: 26px;
+  fill: #f6e0ae;
+  stroke: none;
+  margin-left: 3px;
+}
+.video-play-hint {
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 3px 12px;
+  border-radius: 99px;
+  background: rgba(20, 26, 23, 0.64);
+  backdrop-filter: blur(4px);
+}
+.video-loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: rgba(20, 26, 23, 0.82);
+  color: #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 0.85rem;
+}
+.spinner-ring {
+  width: 30px;
+  height: 30px;
+  border: 3px solid rgba(255, 255, 255, 0.22);
+  border-top-color: var(--gold);
+  border-radius: 50%;
+  animation: spinRing 0.8s linear infinite;
+}
+@keyframes spinRing {
+  to { transform: rotate(360deg); }
+}
+
+/* 錄音上傳按鈕與詳情頁錄音清單 */
+.audio-drop-btn {
+  background: #edf4f0;
+  color: var(--forest);
+  border-color: rgba(27, 67, 50, 0.25);
+}
+.detail-audio-box {
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.audio-track-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #1b4332 0%, #245741 100%);
+  color: #fff;
+  box-shadow: var(--shadow-sm);
+}
+.audio-track-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+}
+.audio-track-play {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: none;
+  background: var(--gold);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.audio-track-play svg {
+  width: 18px;
+  height: 18px;
+  fill: #fff;
+  stroke: none;
+  margin-left: 2px;
+}
+.audio-track-info {
+  min-width: 0;
+}
+.audio-track-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.audio-track-sub {
+  font-size: 0.74rem;
+  color: rgba(255, 255, 255, 0.78);
+}
+.audio-track-ext {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* 內文時間軸秒跳膠囊 (05:30) */
+.timestamp-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  margin: 0 2px;
+  border-radius: 99px;
+  border: 1px solid rgba(197, 157, 95, 0.45);
+  background: var(--gold-soft);
+  color: var(--gold-text);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  vertical-align: baseline;
+}
+.timestamp-pill:hover {
+  background: var(--gold);
+  color: #fff;
+}
+
+/* 底部懸浮迷你錄音播放器 */
+body.has-mini-player .fab-add {
+  bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+}
+body.has-mini-player .content-pane {
+  padding-bottom: 160px;
+}
+.audio-mini-player {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  max-width: 680px;
+  margin: 0 auto;
+  z-index: 750;
+  background: rgba(22, 54, 40, 0.96);
+  backdrop-filter: blur(12px);
+  color: #fff;
+  border-radius: 18px;
+  padding: 10px 14px 8px;
+  box-shadow: 0 14px 36px rgba(15, 36, 26, 0.36);
+  border: 1px solid rgba(246, 224, 174, 0.25);
+}
+.amp-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.amp-info {
+  min-width: 0;
+  flex: 1;
+}
+.amp-title {
+  display: block;
+  font-size: 0.86rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.amp-time {
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.72);
+  font-variant-numeric: tabular-nums;
+}
+.amp-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.amp-chip-btn {
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.amp-play-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: var(--gold);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.amp-close-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.amp-seek {
+  width: 100%;
+  height: 5px;
+  accent-color: var(--gold);
+  cursor: pointer;
+}

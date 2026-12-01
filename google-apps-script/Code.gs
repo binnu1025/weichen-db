@@ -32,7 +32,8 @@ const HEADERS = [
   'featured',     // L: 精選置頂 (TRUE / FALSE)
   'allowShare',   // M: 允許單篇公開分享 (TRUE / FALSE)
   'shareToken',   // N: 單篇分享安全碼（系統自動產生）
-  'updatedAt'     // O: 最後更新時間 (ISO)
+  'updatedAt',    // O: 最後更新時間 (ISO)
+  'audioUrl'      // P: 錄音連結（多支請換行分隔）
 ];
 
 /**
@@ -475,6 +476,14 @@ function handleOrganizeExistingFiles_(req) {
           tasks.push({ fileId: fid, mediaType: 'video', seq: vidIdx });
         }
       });
+      var audIdx = 0;
+      (item.audios || []).forEach(function (u) {
+        var fid = extractDriveId_(u);
+        if (fid) {
+          audIdx++;
+          tasks.push({ fileId: fid, mediaType: 'audio', seq: audIdx });
+        }
+      });
       var pdfId = extractDriveId_(item.pdfUrl || '');
       if (pdfId) tasks.push({ fileId: pdfId, mediaType: 'pdf', seq: 1 });
 
@@ -632,6 +641,10 @@ function handleSaveItem_(req) {
       ? input.videos.map(function (s) { return String(s || '').trim(); }).filter(Boolean).join('\n')
       : String(input.videoUrl || '').trim();
 
+    const audiosStr = Array.isArray(input.audios)
+      ? input.audios.map(function (s) { return String(s || '').trim(); }).filter(Boolean).join('\n')
+      : String(input.audioUrl || '').trim();
+
     const rowData = [
       id,
       String(input.title || '').trim(),
@@ -647,8 +660,14 @@ function handleSaveItem_(req) {
       Boolean(input.featured),
       input.allowShare === false ? false : true,
       shareToken,
-      now
+      now,
+      audiosStr
     ];
+
+    // 若舊試算表還沒有第 16 欄 (audioUrl) 表頭，自動補上
+    if (sheet.getLastColumn() < HEADERS.length) {
+      sheet.getRange(1, HEADERS.length).setValue('audioUrl').setFontWeight('bold').setBackground('#0f2942').setFontColor('#ffffff');
+    }
 
     if (targetRowIndex !== -1) {
       sheet.getRange(targetRowIndex, 1, 1, HEADERS.length).setValues([rowData]);
@@ -709,9 +728,10 @@ function getRootUploadFolder_() {
   const existing = DriveApp.getFoldersByName(UPLOAD_FOLDER_NAME);
   const folder = existing.hasNext() ? existing.next() : DriveApp.createFolder(UPLOAD_FOLDER_NAME);
   props.setProperty('WEICHEN_YIJIE_FOLDER_ID', folder.getId());
-  // 自動預先建好「照片」與「影片」兩個主資料夾
+  // 自動預先建好「照片」、「影片」與「錄音」主資料夾
   getOrCreateChildFolder_(folder, '照片');
   getOrCreateChildFolder_(folder, '影片');
+  getOrCreateChildFolder_(folder, '錄音');
   return folder;
 }
 
@@ -722,7 +742,11 @@ function getOrCreateChildFolder_(parent, name) {
 
 function getOrCreateItemFolder_(rawName, mediaType) {
   const root = getRootUploadFolder_();
-  const bucketName = mediaType === 'video' ? '影片' : mediaType === 'pdf' ? '檔案' : '照片';
+  const bucketName =
+    mediaType === 'video' ? '影片'
+    : mediaType === 'audio' ? '錄音'
+    : mediaType === 'pdf' ? '檔案'
+    : '照片';
   const bucketFolder = getOrCreateChildFolder_(root, bucketName);
 
   let safeName = String(rawName || '')
@@ -818,7 +842,10 @@ function handleInitResumableUpload_(req) {
   const origName = String(req.fileName || ('video_' + Date.now() + '.mp4')).trim();
   const mimeType = String(req.mimeType || 'video/mp4').trim();
   const origin = String(req.origin || '').trim();
-  const mediaType = req.mediaType || (mimeType.indexOf('video/') === 0 ? 'video' : mimeType === 'application/pdf' ? 'pdf' : 'image');
+  const mediaType = req.mediaType ||
+    (mimeType.indexOf('video/') === 0 ? 'video'
+    : mimeType.indexOf('audio/') === 0 ? 'audio'
+    : mimeType === 'application/pdf' ? 'pdf' : 'image');
 
   const folderInfo = getOrCreateItemFolder_(req.folderName || '', mediaType);
   const targetFolder = folderInfo.sub;
@@ -901,7 +928,9 @@ function handleUploadFile_(req) {
   if (!base64) return jsonResponse_({ ok: false, error: '缺少檔案內容' });
 
   const mediaType = req.mediaType ||
-    (mimeType.indexOf('video/') === 0 ? 'video' : mimeType === 'application/pdf' ? 'pdf' : 'image');
+    (mimeType.indexOf('video/') === 0 ? 'video'
+    : mimeType.indexOf('audio/') === 0 ? 'audio'
+    : mimeType === 'application/pdf' ? 'pdf' : 'image');
   const folderInfo = getOrCreateItemFolder_(req.folderName || '', mediaType);
   const targetFolder = folderInfo.sub;
 
@@ -979,9 +1008,13 @@ function handleGetPublicFile_(req) {
     return jsonResponse_({ ok: false, error: '此分享頁面已失效' });
   }
 
-  // 嚴格檢查：只允許讀取「該單篇資料所屬」的圖片或 PDF，防止越權讀取其他檔案
+  // 嚴格檢查：只允許讀取「該單篇資料所屬」的圖片、PDF 或錄音，防止越權讀取其他檔案
   const allowedIds = [];
   (item.images || []).forEach(function (u) {
+    const fid = extractDriveId_(u);
+    if (fid) allowedIds.push(fid);
+  });
+  (item.audios || []).forEach(function (u) {
     const fid = extractDriveId_(u);
     if (fid) allowedIds.push(fid);
   });
@@ -1079,6 +1112,11 @@ function rowToItem_(row) {
     ? rawVideos.split(/[\r\n,]+/).map(function (s) { return s.trim(); }).filter(Boolean)
     : [];
 
+  const rawAudios = String(row[15] || '').trim();
+  const audios = rawAudios
+    ? rawAudios.split(/[\r\n,]+/).map(function (s) { return s.trim(); }).filter(Boolean)
+    : [];
+
   return {
     id: String(row[0] || '').trim(),
     title: String(row[1] || '').trim(),
@@ -1091,6 +1129,8 @@ function rowToItem_(row) {
     pdfUrl: String(row[8] || '').trim(),
     videoUrl: videos[0] || '',
     videos: videos,
+    audioUrl: audios[0] || '',
+    audios: audios,
     externalUrl: String(row[10] || '').trim(),
     featured: parseBool_(row[11], false),
     allowShare: parseBool_(row[12], true),
