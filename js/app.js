@@ -2368,6 +2368,7 @@
       let okCount = 0;
 
       const folderName = ($('edit-title')?.value || '').trim();
+      const categoryName = ($('edit-category')?.value || '').trim();
       for (let i = 0; i < files.length; i++) {
         try {
           const uploaded = await window.API.uploadFile(
@@ -2383,7 +2384,7 @@
                 overall
               );
             },
-            { folderName, mediaType: 'image' }
+            { categoryName, folderName, mediaType: 'image' }
           );
           state.editingImages.push(uploaded.driveUrl);
           $('edit-images-text').value = state.editingImages.join('\n');
@@ -2407,6 +2408,7 @@
       e.target.value = '';
 
       const folderName = ($('edit-title')?.value || '').trim();
+      const categoryName = ($('edit-category')?.value || '').trim();
       const status = $('edit-video-upload-status');
       status.textContent = '';
       let okCount = 0;
@@ -2427,7 +2429,7 @@
                   : `正在直傳第 ${i + 1}/${files.length} 支影片 (${sizeMb} MB)...`;
               setUploadProgress('video', true, msg, overall);
             },
-            { folderName, mediaType: 'video' }
+            { categoryName, folderName, mediaType: 'video' }
           );
           state.editingVideos.push(uploaded.driveUrl);
           renderEditingVideos();
@@ -2528,6 +2530,7 @@
       setUploadProgress('pdf', true, '正在上傳 PDF...', 5);
       try {
         const folderName = ($('edit-title')?.value || '').trim();
+        const categoryName = ($('edit-category')?.value || '').trim();
         const uploaded = await window.API.uploadFile(
           file,
           false,
@@ -2535,7 +2538,7 @@
             const msg = phase === 'processing' ? 'Google Drive 寫入中...' : '正在上傳 PDF...';
             setUploadProgress('pdf', true, msg, pct);
           },
-          { folderName, mediaType: 'pdf' }
+          { categoryName, folderName, mediaType: 'pdf' }
         );
         $('edit-pdf-url').value = uploaded.driveUrl;
         saveEditorDraft();

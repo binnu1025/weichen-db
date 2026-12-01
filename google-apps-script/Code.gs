@@ -459,16 +459,26 @@ function handleOrganizeExistingFiles_(req) {
       if (!item.title && !item.id) continue;
 
       var tasks = [];
+      var imgIdx = 0;
       (item.images || []).forEach(function (u) {
         var fid = extractDriveId_(u);
-        if (fid) tasks.push({ fileId: fid, mediaType: 'image' });
+        if (fid) {
+          imgIdx++;
+          tasks.push({ fileId: fid, mediaType: 'image', seq: imgIdx });
+        }
       });
+      var vidIdx = 0;
       (item.videos || []).forEach(function (u) {
         var fid = extractDriveId_(u);
-        if (fid) tasks.push({ fileId: fid, mediaType: 'video' });
+        if (fid) {
+          vidIdx++;
+          tasks.push({ fileId: fid, mediaType: 'video', seq: vidIdx });
+        }
       });
       var pdfId = extractDriveId_(item.pdfUrl || '');
-      if (pdfId) tasks.push({ fileId: pdfId, mediaType: 'pdf' });
+      if (pdfId) tasks.push({ fileId: pdfId, mediaType: 'pdf', seq: 1 });
+
+      var primaryCategory = String(item.category || '').split(/[,，、]+/)[0].trim();
 
       tasks.forEach(function (t) {
         try {
@@ -492,6 +502,19 @@ function handleOrganizeExistingFiles_(req) {
           } else {
             skippedCount++;
           }
+
+          // 自動重新命名為「分類名稱-文章標題-01.ext」
+          var desiredName = buildStandardFileName_(
+            primaryCategory,
+            item.title,
+            t.seq,
+            file.getName(),
+            file.getMimeType()
+          );
+          if (desiredName && file.getName() !== desiredName) {
+            file.setName(desiredName);
+          }
+
           touchedFolders[targetId] = true;
         } catch (e) {
           skippedCount++;
@@ -734,6 +757,57 @@ function handleEnsureItemFolder_(req) {
   });
 }
 
+function sanitizeFilePart_(str, maxLen) {
+  return String(str || '')
+    .replace(/[\\/:*?"<>|\r\n]+/g, '')
+    .replace(/\s+/g, '')
+    .trim()
+    .slice(0, maxLen || 40);
+}
+
+function getFileExtension_(originalName, mimeType) {
+  var name = String(originalName || '').trim();
+  var m = name.match(/\.([a-zA-Z0-9]{2,5})$/);
+  if (m && m[1]) return '.' + m[1].toLowerCase();
+  var mt = String(mimeType || '').toLowerCase();
+  if (mt.indexOf('jpeg') !== -1 || mt.indexOf('jpg') !== -1) return '.jpg';
+  if (mt.indexOf('png') !== -1) return '.png';
+  if (mt.indexOf('webp') !== -1) return '.webp';
+  if (mt.indexOf('gif') !== -1) return '.gif';
+  if (mt.indexOf('mp4') !== -1) return '.mp4';
+  if (mt.indexOf('quicktime') !== -1) return '.mov';
+  if (mt.indexOf('webm') !== -1) return '.webm';
+  if (mt.indexOf('pdf') !== -1) return '.pdf';
+  if (mt.indexOf('mpeg') !== -1 || mt.indexOf('mp3') !== -1) return '.mp3';
+  if (mt.indexOf('mp4a') !== -1 || mt.indexOf('m4a') !== -1) return '.m4a';
+  return '';
+}
+
+function getNextFolderSeq_(folder) {
+  var count = 0;
+  var files = folder.getFiles();
+  while (files.hasNext()) {
+    files.next();
+    count++;
+  }
+  return count + 1;
+}
+
+function buildStandardFileName_(categoryName, titleName, seqNum, originalName, mimeType) {
+  var catPart = sanitizeFilePart_(String(categoryName || '').split(/[,，、]+/)[0], 20);
+  var titlePart = sanitizeFilePart_(titleName, 36);
+  var ext = getFileExtension_(originalName, mimeType);
+  var seqStr = String(seqNum || 1).padStart(2, '0');
+
+  var parts = [];
+  if (catPart) parts.push(catPart);
+  if (titlePart) parts.push(titlePart);
+  if (parts.length === 0) parts.push('未命名檔案');
+  parts.push(seqStr);
+
+  return parts.join('-') + ext;
+}
+
 /**
  * 擁有者預授權大檔直傳（突破 22MB 上限，且任何管理員上傳皆存進擁有者的 5TB 空間）
  */
@@ -741,16 +815,18 @@ function handleInitResumableUpload_(req) {
   const session = requireAuth_(req.token, true);
   if (!session) return jsonResponse_({ ok: false, error: '需要管理員權限才能上傳檔案', code: 'FORBIDDEN' });
 
-  const fileName = String(req.fileName || ('video_' + Date.now() + '.mp4')).trim();
+  const origName = String(req.fileName || ('video_' + Date.now() + '.mp4')).trim();
   const mimeType = String(req.mimeType || 'video/mp4').trim();
   const origin = String(req.origin || '').trim();
   const mediaType = req.mediaType || (mimeType.indexOf('video/') === 0 ? 'video' : mimeType === 'application/pdf' ? 'pdf' : 'image');
 
   const folderInfo = getOrCreateItemFolder_(req.folderName || '', mediaType);
   const targetFolder = folderInfo.sub;
+  const seq = getNextFolderSeq_(targetFolder);
+  const standardName = buildStandardFileName_(req.categoryName || '', req.folderName || '', seq, origName, mimeType);
 
   const metadata = {
-    name: fileName,
+    name: standardName,
     parents: [targetFolder.getId()]
   };
 
@@ -834,7 +910,9 @@ function handleUploadFile_(req) {
     return jsonResponse_({ ok: false, error: '檔案超過大小上限 (25MB)' });
   }
 
-  const blob = Utilities.newBlob(bytes, mimeType, fileName);
+  const seq = getNextFolderSeq_(targetFolder);
+  const standardName = buildStandardFileName_(req.categoryName || '', req.folderName || '', seq, fileName, mimeType);
+  const blob = Utilities.newBlob(bytes, mimeType, standardName);
   const file = targetFolder.createFile(blob);
 
   // 設為知道連結的使用者可檢視（方便直接點開或分享）

@@ -383,6 +383,7 @@
       token: session.token,
       fileName: file.name,
       mimeType,
+      categoryName: String(folderMeta.categoryName || '').trim(),
       folderName: String(folderMeta.folderName || '').trim(),
       mediaType,
       origin: window.location.origin
@@ -482,6 +483,7 @@
         token: session.token,
         fileName: processed.name,
         mimeType: processed.type || 'application/octet-stream',
+        categoryName: String(folderMeta.categoryName || '').trim(),
         folderName: String(folderMeta.folderName || '').trim(),
         mediaType: folderMeta.mediaType || (isVideo ? 'video' : processed.type === 'application/pdf' ? 'pdf' : 'image'),
         base64
