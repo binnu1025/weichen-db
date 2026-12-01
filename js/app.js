@@ -1296,14 +1296,14 @@
                        ? `上次聽到 ${window.AudioPlayer.formatTime(resumeSec)} · 點擊接續背景播放`
                        : '支援背景播放・倍速・離線聽課';
                    return `
-                   <div class="audio-track-card">
+                   <div class="audio-track-card" data-audio-key="${escapeHtml(key)}">
                      <div class="audio-track-left" data-play-audio-idx="${idx}">
                        <button type="button" class="audio-track-play" aria-label="播放錄音">
                          <svg viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>
                        </button>
                        <div class="audio-track-info">
                          <div class="audio-track-title">${audios.length > 1 ? `錄音 ${idx + 1} · ` : ''}${escapeHtml(item.title)}</div>
-                         <div class="audio-track-sub">${subText}</div>
+                         <div class="audio-track-sub" data-default-sub="${escapeHtml(subText)}">${subText}</div>
                        </div>
                      </div>
                      <a class="audio-track-ext" href="${escapeHtml(aUrl)}" target="_blank" rel="noopener">雲端開啟</a>
@@ -1616,6 +1616,7 @@
     // 錄音播放卡片 & 內文時間軸秒跳
     const audios = getItemAudios(item);
     if (audios.length > 0 && window.AudioPlayer) {
+      window.AudioPlayer.syncTrackCards();
       container.querySelectorAll('[data-play-audio-idx]').forEach((el) => {
         el.addEventListener('click', () => {
           const idx = Number(el.dataset.playAudioIdx);

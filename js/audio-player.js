@@ -19,6 +19,12 @@
   let currentTrack = null; // { key, url, title, subtitle, itemId, publicContext }
   let currentBlobUrl = '';
   let lastSavedSec = 0;
+  let isLoadingTrack = false;
+
+  const PLAY_SVG = '<svg viewBox="0 0 24 24" class="svg-ico"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
+  const PAUSE_SVG = '<svg viewBox="0 0 24 24" class="svg-ico"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>';
+  const CARD_PLAY_SVG = '<svg viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
+  const CARD_PAUSE_SVG = '<svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>';
 
   const $ = (id) => document.getElementById(id);
 
@@ -77,8 +83,37 @@
     } catch {}
   }
 
+  function syncTrackCards() {
+    document.querySelectorAll('.audio-track-card[data-audio-key]').forEach((card) => {
+      const key = card.dataset.audioKey;
+      const isCurrent = Boolean(currentTrack && currentTrack.key === key);
+      const isPlayingNow = isCurrent && !audio.paused && !isLoadingTrack;
+      card.classList.toggle('is-playing', isPlayingNow);
+
+      const btn = card.querySelector('.audio-track-play');
+      if (btn) {
+        btn.innerHTML = isPlayingNow ? CARD_PAUSE_SVG : CARD_PLAY_SVG;
+        btn.setAttribute('aria-label', isPlayingNow ? '暫停錄音' : '播放錄音');
+      }
+
+      const sub = card.querySelector('.audio-track-sub');
+      if (sub) {
+        if (isCurrent && isLoadingTrack) {
+          sub.textContent = '緩衝載入中...';
+        } else if (isPlayingNow) {
+          sub.textContent = '正在播放中 · 點擊暫停';
+        } else if (isCurrent && audio.currentTime > 2) {
+          sub.textContent = `已暫停於 ${formatTime(audio.currentTime)} · 點擊繼續播放`;
+        } else if (sub.dataset.defaultSub) {
+          sub.textContent = sub.dataset.defaultSub;
+        }
+      }
+    });
+  }
+
   function updateUI() {
     const bar = $('audio-mini-player');
+    syncTrackCards();
     if (!bar) return;
     if (!currentTrack) {
       bar.classList.add('hidden');
@@ -97,16 +132,16 @@
 
     if (titleEl) titleEl.textContent = currentTrack.title;
     if (timeEl) {
-      timeEl.textContent = `${formatTime(audio.currentTime)} / ${formatTime(audio.duration || 0)}`;
+      timeEl.textContent = isLoadingTrack
+        ? '緩衝載入中...'
+        : `${formatTime(audio.currentTime)} / ${formatTime(audio.duration || 0)}`;
     }
     if (range) {
       const pct = audio.duration ? Math.min(1000, Math.round((audio.currentTime / audio.duration) * 1000)) : 0;
       range.value = pct;
     }
     if (playBtn) {
-      playBtn.innerHTML = audio.paused
-        ? '<svg viewBox="0 0 24 24" class="svg-ico"><polygon points="6 4 20 12 6 20 6 4"/></svg>'
-        : '<svg viewBox="0 0 24 24" class="svg-ico"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>';
+      playBtn.innerHTML = audio.paused ? PLAY_SVG : PAUSE_SVG;
       playBtn.setAttribute('aria-label', audio.paused ? '播放' : '暫停');
     }
     if (speedBtn) {
@@ -138,9 +173,6 @@
           try {
             audio.currentTime = resumeSec;
           } catch {}
-          if (!isExplicitSeek) {
-            onNotify(`已從上次進度 ${formatTime(resumeSec)} 接續播放`, 'success', 2000);
-          }
         }
       };
       const onCanPlay = () => {
@@ -188,6 +220,7 @@
     }
 
     currentTrack = { key, url, title: title || '語音錄音', subtitle, itemId, publicContext };
+    isLoadingTrack = true;
     updateUI();
 
     const resumeSec = Number.isFinite(startAt) ? startAt : getTrackProgress(key);
@@ -200,6 +233,7 @@
         if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
         currentBlobUrl = URL.createObjectURL(cached.blob);
         await tryAttachAndPlay(currentBlobUrl, resumeSec, isExplicitSeek, onNotify);
+        isLoadingTrack = false;
         updateMediaSession();
         updateUI();
         return;
@@ -207,17 +241,18 @@
     } catch {}
 
     if (!navigator.onLine) {
+      isLoadingTrack = false;
       onNotify('目前處於離線狀態，此錄音尚未離線保存', 'warn');
       stop();
       return;
     }
 
-    // 2. 線上直接串流 Google Drive（完全不限 25MB！1 秒開播、支援關螢幕背景續播！）
-    onNotify('正在緩衝錄音（支援關螢幕背景播放）...', 'info', 2000);
+    // 2. 線上直接串流 Google Drive（完全不限 25MB！直接顯示緩衝狀態於卡片與播放條，不彈多餘提示框）
     const candidates = getDirectStreamCandidates(url);
     for (const streamUrl of candidates) {
       try {
         await tryAttachAndPlay(streamUrl, resumeSec, isExplicitSeek, onNotify);
+        isLoadingTrack = false;
         updateMediaSession();
         updateUI();
         return;
@@ -232,9 +267,11 @@
       if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
       currentBlobUrl = URL.createObjectURL(rec.blob);
       await tryAttachAndPlay(currentBlobUrl, resumeSec, isExplicitSeek, onNotify);
+      isLoadingTrack = false;
       updateMediaSession();
       updateUI();
     } catch (err) {
+      isLoadingTrack = false;
       console.warn('錄音播放失敗:', err);
       onNotify('此錄音格式或權限無法直連串流，請點右側「雲端開啟」播放', 'warn', 4000);
       stop();
@@ -325,6 +362,7 @@
     togglePlay,
     skip,
     stop,
+    syncTrackCards,
     formatTime,
     getTrackProgress
   };

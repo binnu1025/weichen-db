@@ -2604,8 +2604,14 @@ mark {
 body.has-mini-player .fab-add {
   bottom: calc(108px + env(safe-area-inset-bottom, 0px));
 }
+body.has-mini-player .toast-container {
+  bottom: calc(114px + env(safe-area-inset-bottom, 0px));
+}
 body.has-mini-player .content-pane {
   padding-bottom: 160px;
+}
+.audio-track-card.is-playing {
+  box-shadow: 0 0 0 2px var(--gold), var(--shadow-md);
 }
 .audio-mini-player {
   position: fixed;
