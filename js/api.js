@@ -147,8 +147,9 @@
       const session = {
         token: 'demo_admin_token',
         role: 'admin',
+        isOwner: true,
         email: 'demo-admin@gmail.com',
-        name: '緯宸（示範管理員）',
+        name: '緯宸（示範擁有者）',
         exp: Date.now() + 365 * 24 * 60 * 60 * 1000
       };
       saveSession(session);
@@ -158,6 +159,7 @@
     const session = {
       token: data.token,
       role: data.role,
+      isOwner: Boolean(data.isOwner),
       email: data.email,
       name: data.name,
       picture: data.picture || '',
@@ -165,6 +167,68 @@
     };
     saveSession(session);
     return session;
+  }
+
+  async function refreshSessionInfo() {
+    const session = getSession();
+    if (!session || isDemoMode() || !navigator.onLine) return session;
+    try {
+      const data = await postGAS({ action: 'verifySession', token: session.token });
+      const updated = {
+        ...session,
+        role: data.role || session.role,
+        isOwner: Boolean(data.isOwner),
+        email: data.email || session.email || '',
+        name: data.name || session.name || ''
+      };
+      saveSession(updated);
+      return updated;
+    } catch {
+      return session;
+    }
+  }
+
+  // ===== 擁有者專用：白名單與瀏覽密碼管理 =====
+
+  async function getWhitelist() {
+    if (isDemoMode()) {
+      return {
+        ownerEmail: 'demo-admin@gmail.com',
+        admins: ['demo-admin@gmail.com', 'partner-editor@gmail.com'],
+        viewers: ['friend-viewer@gmail.com'],
+        viewPassword: 'amway888'
+      };
+    }
+    const session = getSession();
+    if (!session) throw new Error('尚未登入');
+    return await postGAS({ action: 'getWhitelist', token: session.token });
+  }
+
+  async function addWhitelistEmail(email, role = 'admin') {
+    if (isDemoMode()) {
+      return { ok: true, ownerEmail: 'demo-admin@gmail.com', admins: ['demo-admin@gmail.com', email], viewers: [] };
+    }
+    const session = getSession();
+    if (!session) throw new Error('尚未登入');
+    return await postGAS({ action: 'addWhitelistEmail', token: session.token, email, role });
+  }
+
+  async function removeWhitelistEmail(email) {
+    if (isDemoMode()) {
+      return { ok: true, ownerEmail: 'demo-admin@gmail.com', admins: ['demo-admin@gmail.com'], viewers: [] };
+    }
+    const session = getSession();
+    if (!session) throw new Error('尚未登入');
+    return await postGAS({ action: 'removeWhitelistEmail', token: session.token, email });
+  }
+
+  async function updateViewPassword(password) {
+    if (isDemoMode()) {
+      return { ok: true, viewPassword: password };
+    }
+    const session = getSession();
+    if (!session) throw new Error('尚未登入');
+    return await postGAS({ action: 'updateViewPassword', token: session.token, password });
   }
 
   async function loginWithPassword(password) {
@@ -439,6 +503,11 @@
     extractDriveId,
     loginWithGoogle,
     loginWithPassword,
+    refreshSessionInfo,
+    getWhitelist,
+    addWhitelistEmail,
+    removeWhitelistEmail,
+    updateViewPassword,
     syncItems,
     saveItem,
     deleteItem,

@@ -157,6 +157,14 @@ function doPost(e) {
         return handleGetPublicItem_(req);
       case 'getPublicFile':
         return handleGetPublicFile_(req);
+      case 'getWhitelist':
+        return handleGetWhitelist_(req);
+      case 'addWhitelistEmail':
+        return handleAddWhitelistEmail_(req);
+      case 'removeWhitelistEmail':
+        return handleRemoveWhitelistEmail_(req);
+      case 'updateViewPassword':
+        return handleUpdateViewPassword_(req);
       default:
         return jsonResponse_({ ok: false, error: '未知的操作: ' + action });
     }
@@ -201,22 +209,27 @@ function handleAuthGoogle_(req) {
   }
 
   const email = (info.email || '').trim().toLowerCase();
-  const allowedList = (props.getProperty('ADMIN_EMAILS') || '')
-    .split(/[,;\s]+/)
-    .map(function (s) { return s.trim().toLowerCase(); })
-    .filter(Boolean);
+  const ownerEmail = getOwnerEmail_(props);
+  const adminList = parseEmailList_(props.getProperty('ADMIN_EMAILS'));
+  const viewerList = parseEmailList_(props.getProperty('VIEWER_EMAILS'));
 
-  if (allowedList.indexOf(email) === -1) {
+  const isOwner = Boolean(ownerEmail && email === ownerEmail);
+  const isAdmin = isOwner || adminList.indexOf(email) !== -1;
+  const isViewer = viewerList.indexOf(email) !== -1;
+
+  if (!isAdmin && !isViewer) {
     return jsonResponse_({
       ok: false,
-      error: '帳號 ' + email + ' 沒有管理員權限，請改用訪客瀏覽密碼登入'
+      error: '帳號 ' + email + ' 尚未加入白名單，請聯絡擁有者新增或改用訪客瀏覽密碼登入'
     });
   }
 
-  // 簽發 365 天長期有效管理員 Token
+  const role = isAdmin ? 'admin' : 'guest';
+  // 簽發 365 天長期有效憑證
   const exp = Date.now() + 365 * 24 * 60 * 60 * 1000;
   const sessionToken = signToken_({
-    role: 'admin',
+    role: role,
+    isOwner: isOwner,
     email: email,
     name: info.name || email,
     picture: info.picture || '',
@@ -226,7 +239,8 @@ function handleAuthGoogle_(req) {
   return jsonResponse_({
     ok: true,
     token: sessionToken,
-    role: 'admin',
+    role: role,
+    isOwner: isOwner,
     email: email,
     name: info.name || email,
     picture: info.picture || '',
@@ -270,14 +284,152 @@ function handleVerifySession_(req) {
   if (!session) {
     return jsonResponse_({ ok: false, error: '登入已過期，請重新登入' });
   }
+  const props = PropertiesService.getScriptProperties();
+  const ownerEmail = getOwnerEmail_(props);
+  const isOwner = Boolean(
+    session.isOwner || (ownerEmail && session.email && session.email.toLowerCase() === ownerEmail)
+  );
   return jsonResponse_({
     ok: true,
     role: session.role,
+    isOwner: isOwner,
     email: session.email || '',
     name: session.name || '',
     picture: session.picture || '',
     exp: session.exp
   });
+}
+
+/* ============================================================================
+ * 擁有者專用：Gmail 白名單與瀏覽密碼管理
+ * ============================================================================ */
+
+function getOwnerEmail_(props) {
+  let owner = (props.getProperty('OWNER_EMAIL') || '').trim().toLowerCase();
+  if (!owner) {
+    owner = (Session.getEffectiveUser().getEmail() || '').trim().toLowerCase();
+    if (!owner) {
+      const admins = parseEmailList_(props.getProperty('ADMIN_EMAILS'));
+      owner = admins[0] || '';
+    }
+    if (owner) props.setProperty('OWNER_EMAIL', owner);
+  }
+  return owner;
+}
+
+function parseEmailList_(str) {
+  return String(str || '')
+    .split(/[,;\s]+/)
+    .map(function (s) { return s.trim().toLowerCase(); })
+    .filter(Boolean);
+}
+
+function requireOwner_(token) {
+  const session = verifyToken_(token);
+  if (!session || !session.email) return null;
+  const props = PropertiesService.getScriptProperties();
+  const ownerEmail = getOwnerEmail_(props);
+  if (!ownerEmail || session.email.toLowerCase() !== ownerEmail) return null;
+  return session;
+}
+
+function handleGetWhitelist_(req) {
+  if (!requireOwner_(req.token)) {
+    return jsonResponse_({ ok: false, error: '僅限資料庫擁有者可管理白名單', code: 'FORBIDDEN' });
+  }
+  const props = PropertiesService.getScriptProperties();
+  const ownerEmail = getOwnerEmail_(props);
+  const admins = parseEmailList_(props.getProperty('ADMIN_EMAILS'));
+  const viewers = parseEmailList_(props.getProperty('VIEWER_EMAILS'));
+  const viewPassword = (props.getProperty('VIEW_PASSWORD') || '').trim();
+
+  // 確保擁有者一定在清單首位
+  if (ownerEmail && admins.indexOf(ownerEmail) === -1) {
+    admins.unshift(ownerEmail);
+  }
+
+  return jsonResponse_({
+    ok: true,
+    ownerEmail: ownerEmail,
+    admins: admins,
+    viewers: viewers,
+    viewPassword: viewPassword
+  });
+}
+
+function handleAddWhitelistEmail_(req) {
+  if (!requireOwner_(req.token)) {
+    return jsonResponse_({ ok: false, error: '僅限資料庫擁有者可新增白名單', code: 'FORBIDDEN' });
+  }
+  const email = String(req.email || '').trim().toLowerCase();
+  const role = req.role === 'guest' ? 'guest' : 'admin';
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return jsonResponse_({ ok: false, error: '請輸入正確的 Gmail 信箱格式' });
+  }
+
+  const props = PropertiesService.getScriptProperties();
+  const ownerEmail = getOwnerEmail_(props);
+  if (email === ownerEmail) {
+    return jsonResponse_({ ok: false, error: '此帳號已是擁有者，無需重複加入' });
+  }
+
+  let admins = parseEmailList_(props.getProperty('ADMIN_EMAILS')).filter(function (e) { return e !== email; });
+  let viewers = parseEmailList_(props.getProperty('VIEWER_EMAILS')).filter(function (e) { return e !== email; });
+
+  if (role === 'admin') {
+    admins.push(email);
+  } else {
+    viewers.push(email);
+  }
+
+  props.setProperty('ADMIN_EMAILS', admins.join(', '));
+  props.setProperty('VIEWER_EMAILS', viewers.join(', '));
+
+  return jsonResponse_({
+    ok: true,
+    ownerEmail: ownerEmail,
+    admins: admins,
+    viewers: viewers
+  });
+}
+
+function handleRemoveWhitelistEmail_(req) {
+  if (!requireOwner_(req.token)) {
+    return jsonResponse_({ ok: false, error: '僅限資料庫擁有者可移除白名單', code: 'FORBIDDEN' });
+  }
+  const email = String(req.email || '').trim().toLowerCase();
+  const props = PropertiesService.getScriptProperties();
+  const ownerEmail = getOwnerEmail_(props);
+
+  if (email === ownerEmail) {
+    return jsonResponse_({ ok: false, error: '無法移除擁有者本人的帳號' });
+  }
+
+  const admins = parseEmailList_(props.getProperty('ADMIN_EMAILS')).filter(function (e) { return e !== email; });
+  const viewers = parseEmailList_(props.getProperty('VIEWER_EMAILS')).filter(function (e) { return e !== email; });
+
+  props.setProperty('ADMIN_EMAILS', admins.join(', '));
+  props.setProperty('VIEWER_EMAILS', viewers.join(', '));
+
+  return jsonResponse_({
+    ok: true,
+    ownerEmail: ownerEmail,
+    admins: admins,
+    viewers: viewers
+  });
+}
+
+function handleUpdateViewPassword_(req) {
+  if (!requireOwner_(req.token)) {
+    return jsonResponse_({ ok: false, error: '僅限資料庫擁有者可修改瀏覽密碼', code: 'FORBIDDEN' });
+  }
+  const newPassword = String(req.password || '').trim();
+  if (newPassword.length < 4) {
+    return jsonResponse_({ ok: false, error: '瀏覽密碼至少需 4 個字元' });
+  }
+  PropertiesService.getScriptProperties().setProperty('VIEW_PASSWORD', newPassword);
+  return jsonResponse_({ ok: true, viewPassword: newPassword });
 }
 
 /* ============================================================================

@@ -242,6 +242,10 @@
     return Boolean(state.session && state.session.role === 'admin');
   }
 
+  function isOwner() {
+    return Boolean(state.session && state.session.isOwner);
+  }
+
   function isItemCachedOffline(item) {
     const mediaUrls = [...(item.images || [])];
     if (item.pdfUrl) mediaUrls.push(item.pdfUrl);
@@ -375,6 +379,10 @@
     renderAll();
 
     if (navigator.onLine) {
+      // 若為舊版登入憑證尚未帶 isOwner，背景自動更新權限資訊免重登
+      if (state.session && typeof state.session.isOwner === 'undefined') {
+        state.session = await window.API.refreshSessionInfo();
+      }
       await syncFromCloud(state.items.length === 0);
     }
   }
@@ -1884,10 +1892,108 @@
 
   function openAccountModal() {
     const s = state.session || {};
-    $('account-role-badge').textContent = s.role === 'admin' ? '管理員（可新增編輯）' : '夥伴訪客（唯讀）';
+    $('account-role-badge').textContent = s.isOwner
+      ? '資料庫擁有者（最高權限）'
+      : s.role === 'admin'
+      ? '管理員（可新增編輯）'
+      : '夥伴訪客（唯讀）';
     $('account-name').textContent = s.name || '使用者';
     $('account-email').textContent = s.email || '';
+    $('btn-open-whitelist')?.classList.toggle('hidden', !isOwner());
     $('account-modal').classList.remove('hidden');
+  }
+
+  // ===== 擁有者專用：Gmail 白名單管理 =====
+  async function openWhitelistModal() {
+    if (!isOwner()) {
+      showToast('僅限資料庫擁有者可管理白名單', 'warn');
+      return;
+    }
+    if (!navigator.onLine && !window.API.isDemoMode()) {
+      showToast('請先連網再管理白名單', 'warn');
+      return;
+    }
+    $('account-modal').classList.add('hidden');
+    $('whitelist-modal').classList.remove('hidden');
+    $('whitelist-list').innerHTML = '<div class="loading-box" style="padding:16px">正在讀取名單...</div>';
+
+    try {
+      const data = await window.API.getWhitelist();
+      renderWhitelistData(data);
+    } catch (err) {
+      $('whitelist-list').innerHTML = `<div class="auth-error">${escapeHtml(err.message || '讀取失敗，請確認 Apps Script 已更新至最新版本')}</div>`;
+    }
+  }
+
+  function renderWhitelistData(data) {
+    const owner = (data.ownerEmail || '').toLowerCase();
+    const admins = (data.admins || []).filter(Boolean);
+    const viewers = (data.viewers || []).filter(Boolean);
+    if (typeof data.viewPassword === 'string' && $('whitelist-pw-input')) {
+      $('whitelist-pw-input').value = data.viewPassword;
+    }
+
+    const rows = [];
+    admins.forEach((email) => {
+      rows.push({ email, isOwnerRow: email.toLowerCase() === owner, role: 'admin' });
+    });
+    viewers.forEach((email) => {
+      if (!admins.includes(email)) {
+        rows.push({ email, isOwnerRow: false, role: 'guest' });
+      }
+    });
+
+    const listEl = $('whitelist-list');
+    if (rows.length === 0) {
+      listEl.innerHTML = '<div class="loading-box" style="padding:12px">目前沒有白名單資料</div>';
+      return;
+    }
+
+    listEl.innerHTML = rows
+      .map(
+        (r) => `
+      <div class="whitelist-row">
+        <div class="whitelist-row-info">
+          <div class="whitelist-email">${escapeHtml(r.email)}</div>
+          <div>
+            ${
+              r.isOwnerRow
+                ? '<span class="badge badge-gold">擁有者（不可移除）</span>'
+                : r.role === 'admin'
+                ? '<span class="badge badge-forest">管理員・可新增編輯</span>'
+                : '<span class="badge badge-sage">夥伴・免密碼唯讀</span>'
+            }
+          </div>
+        </div>
+        ${
+          !r.isOwnerRow
+            ? `<button type="button" class="btn btn-danger-outline btn-xs" data-wl-remove="${escapeHtml(r.email)}">移除</button>`
+            : ''
+        }
+      </div>`
+      )
+      .join('');
+
+    listEl.querySelectorAll('[data-wl-remove]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const targetEmail = btn.dataset.wlRemove;
+        const ok = await showConfirmDialog({
+          title: '移除白名單',
+          message: `確定要移除「${targetEmail}」的 Gmail 登入權限嗎？`,
+          confirmText: '確定移除'
+        });
+        if (!ok) return;
+        btn.disabled = true;
+        try {
+          const updated = await window.API.removeWhitelistEmail(targetEmail);
+          renderWhitelistData(updated);
+          showToast(`已移除 ${targetEmail}`, 'success');
+        } catch (err) {
+          btn.disabled = false;
+          showToast('移除失敗：' + err.message, 'error');
+        }
+      });
+    });
   }
 
   // ===== 全域事件綁定 =====
@@ -1921,6 +2027,45 @@
 
     // 頂部與懸浮按鈕
     $('btn-sync')?.addEventListener('click', () => syncFromCloud(true));
+    $('btn-open-whitelist')?.addEventListener('click', openWhitelistModal);
+    $('whitelist-close')?.addEventListener('click', () => $('whitelist-modal').classList.add('hidden'));
+    $('whitelist-modal')?.addEventListener('click', (e) => {
+      if (e.target === $('whitelist-modal')) $('whitelist-modal').classList.add('hidden');
+    });
+    $('whitelist-add-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = $('whitelist-email-input').value.trim().toLowerCase();
+      const roleRadio = document.querySelector('input[name="wl-role"]:checked');
+      const role = roleRadio ? roleRadio.value : 'admin';
+      const btn = $('btn-whitelist-add');
+      btn.disabled = true;
+      btn.textContent = '加入中...';
+      try {
+        const updated = await window.API.addWhitelistEmail(email, role);
+        $('whitelist-email-input').value = '';
+        renderWhitelistData(updated);
+        showToast(`已將 ${email} 加入白名單`, 'success');
+      } catch (err) {
+        showToast(err.message || '加入失敗', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '＋ 加入白名單';
+      }
+    });
+    $('whitelist-pw-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const newPw = $('whitelist-pw-input').value.trim();
+      const btn = $('btn-whitelist-pw-save');
+      btn.disabled = true;
+      try {
+        await window.API.updateViewPassword(newPw);
+        showToast('已更新夥伴通用瀏覽密碼', 'success');
+      } catch (err) {
+        showToast(err.message || '更新失敗', 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
     $('btn-open-offline-from-account')?.addEventListener('click', () => {
       $('account-modal').classList.add('hidden');
       openOfflineModal();

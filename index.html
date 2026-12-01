@@ -584,10 +584,58 @@
           <div class="account-email" id="account-email"></div>
         </div>
         <div class="offline-actions">
+          <button id="btn-open-whitelist" class="btn btn-primary btn-block hidden" type="button">Gmail 白名單與密碼管理（擁有者專用）</button>
           <button id="btn-open-offline-from-account" class="btn btn-outline btn-block" type="button">離線空間與快取管理</button>
           <button id="btn-logout" class="btn btn-danger-outline btn-block" type="button">登出此裝置</button>
         </div>
         <div class="version-footnote">目前版本：<span data-app-version></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 擁有者專用：Gmail 白名單與瀏覽密碼管理彈窗 -->
+  <div id="whitelist-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-sm modal-sheet">
+      <div class="modal-header">
+        <h3>Gmail 白名單管理</h3>
+        <button id="whitelist-close" class="icon-btn" type="button" aria-label="關閉">
+          <svg viewBox="0 0 24 24" class="svg-ico"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body whitelist-body">
+        <!-- 新增白名單 -->
+        <form id="whitelist-add-form" class="whitelist-section">
+          <div class="whitelist-section-title">新增授權 Gmail</div>
+          <input type="email" id="whitelist-email-input" class="input" placeholder="輸入對方 Gmail（例：friend@gmail.com）" required />
+          <div class="whitelist-role-row">
+            <label class="role-radio-chip">
+              <input type="radio" name="wl-role" value="admin" checked />
+              <span>管理員（可新增編輯）</span>
+            </label>
+            <label class="role-radio-chip">
+              <input type="radio" name="wl-role" value="guest" />
+              <span>夥伴（免密碼唯讀）</span>
+            </label>
+          </div>
+          <button type="submit" id="btn-whitelist-add" class="btn btn-primary btn-block">＋ 加入白名單</button>
+        </form>
+
+        <!-- 目前白名單清單 -->
+        <div class="whitelist-section">
+          <div class="whitelist-section-title">目前授權名單</div>
+          <div id="whitelist-list" class="whitelist-list">
+            <div class="loading-box" style="padding:16px">正在讀取名單...</div>
+          </div>
+        </div>
+
+        <!-- 訪客瀏覽密碼管理 -->
+        <form id="whitelist-pw-form" class="whitelist-section">
+          <div class="whitelist-section-title">夥伴通用瀏覽密碼</div>
+          <div class="input-group">
+            <input type="text" id="whitelist-pw-input" class="input" placeholder="至少 4 個字元" minlength="4" required />
+            <button type="submit" id="btn-whitelist-pw-save" class="btn btn-outline">更新</button>
+          </div>
+        </form>
       </div>
     </div>
   </div>

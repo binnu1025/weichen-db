@@ -2233,3 +2233,77 @@ mark {
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* ===== v2.9.0：擁有者專用 Gmail 白名單管理 ===== */
+.whitelist-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.whitelist-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.whitelist-section:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+.whitelist-section-title {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--forest);
+}
+.whitelist-role-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.role-radio-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 8px;
+  border-radius: 11px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-warm);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.role-radio-chip input {
+  accent-color: var(--forest);
+}
+.whitelist-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.whitelist-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-warm);
+  border: 1px solid var(--border);
+}
+.whitelist-row-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.whitelist-email {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
