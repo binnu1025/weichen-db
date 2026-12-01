@@ -77,11 +77,15 @@
   function applySiteBranding() {
     const name = (window.APP_CONFIG && window.APP_CONFIG.SITE_NAME) || '緯宸資料庫';
     const sub = (window.APP_CONFIG && window.APP_CONFIG.SITE_SUBTITLE) || '';
+    const ver = (window.APP_CONFIG && window.APP_CONFIG.APP_VERSION) || 'v2.4.0';
     document.title = name;
     if ($('auth-site-name')) $('auth-site-name').textContent = name;
     if ($('auth-site-subtitle')) $('auth-site-subtitle').textContent = sub;
     if ($('main-site-name')) $('main-site-name').textContent = name;
     if ($('public-site-name')) $('public-site-name').textContent = name;
+    document.querySelectorAll('[data-app-version]').forEach((el) => {
+      el.textContent = ver;
+    });
   }
 
   function showToast(message, type = 'info', duration = 3200) {

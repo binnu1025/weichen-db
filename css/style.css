@@ -634,6 +634,22 @@ html, body {
   background: rgba(255, 255, 255, 0.2);
   color: #fff;
 }
+.tree-version-footer {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  text-align: center;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+.version-footnote {
+  margin-top: 14px;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
 
 /* ===== 右側內容區 ===== */
 .content-pane {
