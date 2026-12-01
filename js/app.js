@@ -1901,6 +1901,7 @@
     $('account-name').textContent = s.name || '使用者';
     $('account-email').textContent = s.email || '';
     $('btn-open-whitelist')?.classList.toggle('hidden', !isOwner());
+    $('btn-organize-files')?.classList.toggle('hidden', !isOwner());
     $('account-modal').classList.remove('hidden');
   }
 
@@ -2051,6 +2052,25 @@
       }
     });
     $('btn-open-whitelist')?.addEventListener('click', openWhitelistModal);
+    $('btn-organize-files')?.addEventListener('click', async () => {
+      if (!isOwner()) return;
+      const btn = $('btn-organize-files');
+      btn.disabled = true;
+      btn.textContent = '正在自動歸類雲端照片與影片...';
+      try {
+        const res = await window.API.organizeExistingFiles();
+        showToast(
+          `歸類完成！已將 ${res.movedCount} 個檔案整理至「${res.rootName || '緯宸依潔資料庫'}」（共 ${res.folderCount} 個專屬資料夾）`,
+          'success',
+          4500
+        );
+      } catch (err) {
+        showToast('歸類失敗：' + (err.message || '請稍後再試'), 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '一鍵歸類舊照片與影片至「緯宸依潔資料庫」';
+      }
+    });
     $('whitelist-close')?.addEventListener('click', () => $('whitelist-modal').classList.add('hidden'));
     $('whitelist-modal')?.addEventListener('click', (e) => {
       if (e.target === $('whitelist-modal')) $('whitelist-modal').classList.add('hidden');

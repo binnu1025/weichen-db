@@ -167,6 +167,8 @@ function doPost(e) {
         return handleRemoveWhitelistEmail_(req);
       case 'updateViewPassword':
         return handleUpdateViewPassword_(req);
+      case 'organizeExistingFiles':
+        return handleOrganizeExistingFiles_(req);
       default:
         return jsonResponse_({ ok: false, error: '未知的操作: ' + action });
     }
@@ -432,6 +434,74 @@ function handleUpdateViewPassword_(req) {
   }
   PropertiesService.getScriptProperties().setProperty('VIEW_PASSWORD', newPassword);
   return jsonResponse_({ ok: true, viewPassword: newPassword });
+}
+
+function handleOrganizeExistingFiles_(req) {
+  if (!requireOwner_(req.token)) {
+    return jsonResponse_({ ok: false, error: '僅限資料庫擁有者可整理雲端檔案', code: 'FORBIDDEN' });
+  }
+
+  const root = getRootUploadFolder_();
+  const sheet = getSheet_();
+  const lastRow = sheet.getLastRow();
+  let movedCount = 0;
+  let skippedCount = 0;
+  const touchedFolders = {};
+
+  if (lastRow > 1) {
+    const values = sheet.getRange(2, 1, lastRow - 1, HEADERS.length).getValues();
+    for (var i = 0; i < values.length; i++) {
+      var item = rowToItem_(values[i]);
+      if (!item.title && !item.id) continue;
+
+      var tasks = [];
+      (item.images || []).forEach(function (u) {
+        var fid = extractDriveId_(u);
+        if (fid) tasks.push({ fileId: fid, mediaType: 'image' });
+      });
+      var vidId = extractDriveId_(item.videoUrl || '');
+      if (vidId) tasks.push({ fileId: vidId, mediaType: 'video' });
+      var pdfId = extractDriveId_(item.pdfUrl || '');
+      if (pdfId) tasks.push({ fileId: pdfId, mediaType: 'pdf' });
+
+      tasks.forEach(function (t) {
+        try {
+          var file = DriveApp.getFileById(t.fileId);
+          var info = getOrCreateItemFolder_(item.title, t.mediaType);
+          var targetFolder = info.sub;
+          var targetId = targetFolder.getId();
+
+          // 檢查是否已經在目標資料夾內
+          var alreadyIn = false;
+          var parents = file.getParents();
+          while (parents.hasNext()) {
+            if (parents.next().getId() === targetId) {
+              alreadyIn = true;
+              break;
+            }
+          }
+          if (!alreadyIn) {
+            file.moveTo(targetFolder);
+            movedCount++;
+          } else {
+            skippedCount++;
+          }
+          touchedFolders[targetId] = true;
+        } catch (e) {
+          skippedCount++;
+        }
+      });
+    }
+  }
+
+  return jsonResponse_({
+    ok: true,
+    movedCount: movedCount,
+    skippedCount: skippedCount,
+    folderCount: Object.keys(touchedFolders).length,
+    rootName: root.getName(),
+    rootUrl: 'https://drive.google.com/drive/folders/' + root.getId()
+  });
 }
 
 /* ============================================================================

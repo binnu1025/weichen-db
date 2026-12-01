@@ -205,6 +205,15 @@
     return await postGAS({ action: 'updateViewPassword', token: session.token, password });
   }
 
+  async function organizeExistingFiles() {
+    if (isDemoMode()) {
+      return { ok: true, movedCount: 3, folderCount: 2, rootName: '緯宸依潔資料庫', rootUrl: '' };
+    }
+    const session = getSession();
+    if (!session) throw new Error('尚未登入');
+    return await postGAS({ action: 'organizeExistingFiles', token: session.token });
+  }
+
   async function loginWithPassword(password) {
     if (isDemoMode()) {
       if (!password || password.trim().length < 2) {
@@ -504,6 +513,7 @@
     addWhitelistEmail,
     removeWhitelistEmail,
     updateViewPassword,
+    organizeExistingFiles,
     syncItems,
     saveItem,
     deleteItem,
