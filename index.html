@@ -374,6 +374,15 @@
             <span>從手機相簿 / 電腦選擇照片上傳</span>
             <input type="file" id="edit-image-file-input" accept="image/*" multiple hidden />
           </label>
+          <div id="image-upload-progress" class="upload-progress hidden">
+            <div class="upload-progress-head">
+              <span id="image-upload-progress-text">準備上傳...</span>
+              <span id="image-upload-progress-pct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="image-upload-progress-bar" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
           <span id="edit-image-upload-status" class="upload-status"></span>
           <div id="edit-image-preview-list" class="edit-image-list"></div>
           <details class="advanced-url-fold">
@@ -387,6 +396,30 @@
           </details>
         </div>
 
+        <!-- 影片上傳與連結（支援 18MB 內短片直傳 + 大影片智慧引導 + YouTube/Drive 頁內播放） -->
+        <div class="upload-box">
+          <div class="upload-box-header">
+            <span>影片分享（支援頁內直接播放）</span>
+            <span class="field-hint">18MB 內直傳・大檔自動引導</span>
+          </div>
+          <label class="upload-drop-btn video-drop-btn">
+            <svg viewBox="0 0 24 24" class="svg-ico"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <span>從手機相簿 / 電腦選擇影片上傳</span>
+            <input type="file" id="edit-video-file-input" accept="video/*" hidden />
+          </label>
+          <div id="video-upload-progress" class="upload-progress hidden">
+            <div class="upload-progress-head">
+              <span id="video-upload-progress-text">準備上傳影片...</span>
+              <span id="video-upload-progress-pct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="video-upload-progress-bar" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+          <span id="edit-video-upload-status" class="upload-status"></span>
+          <input type="url" id="edit-video-url" class="input" placeholder="或直接貼上 YouTube / Google Drive 影片連結" />
+        </div>
+
         <!-- 標籤（支援快速點選複選常用標籤 + 自由輸入） -->
         <div class="form-field">
           <div class="field-head-row">
@@ -397,9 +430,9 @@
           <input type="text" id="edit-tags" class="input" placeholder="例：易潔劑, 淨水器, DOUBLE X, 新人必看" />
         </div>
 
-        <!-- PDF / 影片 / 參考連結（可摺疊保持畫面清爽，有內容自動展開） -->
+        <!-- PDF / 參考連結（可摺疊保持畫面清爽，有內容自動展開） -->
         <details id="editor-media-fold" class="media-links-fold">
-          <summary>附加檔案與連結（PDF 手冊 / YouTube 影片 / 網頁）</summary>
+          <summary>附加檔案與連結（PDF 手冊 / 參考網頁）</summary>
           <div class="media-links-body">
             <div class="upload-box compact">
               <div class="upload-actions">
@@ -409,13 +442,17 @@
                 </label>
                 <span id="edit-pdf-upload-status" class="upload-status"></span>
               </div>
+              <div id="pdf-upload-progress" class="upload-progress hidden">
+                <div class="upload-progress-head">
+                  <span id="pdf-upload-progress-text">正在上傳 PDF...</span>
+                  <span id="pdf-upload-progress-pct">0%</span>
+                </div>
+                <div class="progress-track">
+                  <div id="pdf-upload-progress-bar" class="progress-fill" style="width: 0%"></div>
+                </div>
+              </div>
               <input type="text" id="edit-pdf-url" class="input" placeholder="或貼上 Google Drive PDF 連結" />
             </div>
-
-            <label class="form-field">
-              <span>影片連結（YouTube / Google Drive 等）</span>
-              <input type="url" id="edit-video-url" class="input" placeholder="https://www.youtube.com/watch?v=..." />
-            </label>
 
             <label class="form-field">
               <span>其他參考網頁連結</span>
@@ -479,6 +516,39 @@
         <div class="offline-actions">
           <button id="btn-offline-sync-now" class="btn btn-primary btn-block" type="button">立即同步最新資料</button>
           <button id="btn-offline-clear" class="btn btn-danger-outline btn-block" type="button">清除圖片與 PDF 快取</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 大影片快速上傳引導視窗（超過 18MB 自動彈出） -->
+  <div id="large-video-modal" class="modal-backdrop confirm-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="large-video-dialog">
+      <div class="modal-header" style="border:none;padding:0 0 12px">
+        <h3>影片檔案較大，快速上傳引導</h3>
+        <button id="large-video-close" class="icon-btn" type="button" aria-label="關閉">
+          <svg viewBox="0 0 24 24" class="svg-ico"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <p id="large-video-desc" class="large-video-desc">
+        這支影片超過網頁直傳 18 MB 上限。請點下方開啟雲端上傳（完全不限大小），上傳後複製連結貼在下方即可在頁內直接播放！
+      </p>
+      <div class="large-video-btns">
+        <a href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener" class="btn btn-primary btn-block">
+          步驟 1A：開啟 Google Drive 上傳影片
+        </a>
+        <a href="https://studio.youtube.com/" target="_blank" rel="noopener" class="btn btn-sage btn-block">
+          步驟 1B：開啟 YouTube 上傳（設「不公開」播最順）
+        </a>
+      </div>
+      <div class="large-video-paste-box">
+        <label class="form-field">
+          <span>步驟 2：貼上剛剛上傳好的影片連結</span>
+          <input type="url" id="large-video-url-input" class="input" placeholder="貼上 Google Drive 或 YouTube 連結..." />
+        </label>
+        <div class="large-video-paste-actions">
+          <button id="btn-large-video-paste" class="btn btn-outline btn-sm" type="button">讀取剪貼簿</button>
+          <button id="btn-large-video-apply" class="btn btn-primary btn-sm" type="button">套用這支影片</button>
         </div>
       </div>
     </div>

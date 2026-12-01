@@ -92,6 +92,54 @@
     return data;
   }
 
+  // 支援即時上傳進度 (0~100%) 的 POST（用於圖片、PDF、短影片上傳）
+  function postGASWithProgress(payload, onProgress) {
+    return new Promise((resolve, reject) => {
+      const url = window.APP_CONFIG.GAS_API_URL.trim();
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', url, true);
+      xhr.setRequestHeader('Content-Type', 'text/plain;charset=utf-8');
+
+      if (xhr.upload && typeof onProgress === 'function') {
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable && e.total > 0) {
+            // 上傳階段佔 5% ~ 90%，最後 10% 留給雲端寫入 Google Drive
+            const pct = Math.min(90, Math.max(5, Math.round((e.loaded / e.total) * 85) + 5));
+            onProgress(pct, 'uploading');
+          }
+        };
+        xhr.upload.onload = () => {
+          onProgress(92, 'processing');
+        };
+      }
+
+      xhr.onload = () => {
+        if (xhr.status < 200 || xhr.status >= 300) {
+          reject(new Error('伺服器連線失敗 (HTTP ' + xhr.status + ')'));
+          return;
+        }
+        try {
+          const data = JSON.parse(xhr.responseText);
+          if (!data.ok) {
+            const err = new Error(data.error || '操作失敗');
+            err.code = data.code || '';
+            reject(err);
+            return;
+          }
+          if (typeof onProgress === 'function') onProgress(100, 'done');
+          resolve(data);
+        } catch {
+          reject(new Error('雲端回傳格式錯誤，請確認檔案未超過大小上限'));
+        }
+      };
+
+      xhr.onerror = () => reject(new Error('網路連線中斷或檔案過大，上傳失敗'));
+      xhr.ontimeout = () => reject(new Error('上傳逾時，請改用較小檔案或透過 Google Drive App 上傳'));
+      xhr.timeout = 180000;
+      xhr.send(JSON.stringify(payload));
+    });
+  }
+
   // ===== 登入認證 =====
 
   async function loginWithGoogle(idToken) {
@@ -251,16 +299,24 @@
     });
   }
 
-  async function uploadFile(file, enableImageCompress = true) {
-    const maxMb = (window.APP_CONFIG && window.APP_CONFIG.MAX_UPLOAD_MB) || 15;
+  async function uploadFile(file, enableImageCompress = true, onProgress = null) {
+    const maxMb = file.type.startsWith('video/')
+      ? 18
+      : (window.APP_CONFIG && window.APP_CONFIG.MAX_UPLOAD_MB) || 18;
+    if (typeof onProgress === 'function') onProgress(3, 'preparing');
     const processed = await compressImageIfNeeded(file, enableImageCompress);
     if (processed.size > maxMb * 1024 * 1024) {
-      throw new Error(`檔案「${file.name}」超過 ${maxMb}MB 上限，請壓縮後再上傳或改貼 Google Drive 連結`);
+      const err = new Error(`檔案「${file.name}」超過 ${maxMb}MB 上限`);
+      err.code = 'FILE_TOO_LARGE';
+      err.sizeMb = (processed.size / (1024 * 1024)).toFixed(1);
+      throw err;
     }
 
     if (isDemoMode()) {
+      if (typeof onProgress === 'function') onProgress(60, 'uploading');
       const demoKey = 'demo://upload/' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
       await window.OfflineDB.saveFile(demoKey, processed, processed.name, processed.type);
+      if (typeof onProgress === 'function') onProgress(100, 'done');
       return {
         fileId: demoKey,
         driveUrl: demoKey,
@@ -273,16 +329,21 @@
     if (!session || session.role !== 'admin') throw new Error('需要管理員權限');
 
     const base64 = await blobToBase64(processed);
-    const data = await postGAS({
-      action: 'uploadFile',
-      token: session.token,
-      fileName: processed.name,
-      mimeType: processed.type || 'application/octet-stream',
-      base64
-    });
+    const data = await postGASWithProgress(
+      {
+        action: 'uploadFile',
+        token: session.token,
+        fileName: processed.name,
+        mimeType: processed.type || 'application/octet-stream',
+        base64
+      },
+      onProgress
+    );
 
-    // 上傳成功同時寫入本機離線快取，馬上可看免重抓
-    await window.OfflineDB.saveFile(data.driveUrl, processed, data.fileName, data.mimeType);
+    // 圖片與 PDF 上傳成功同時寫入本機離線快取；影片較大不佔用瀏覽器快取
+    if (!processed.type.startsWith('video/')) {
+      await window.OfflineDB.saveFile(data.driveUrl, processed, data.fileName, data.mimeType);
+    }
     return data;
   }
 

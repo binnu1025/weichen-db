@@ -1143,6 +1143,14 @@
     const { hideFooterCard = false } = options;
     const imgCount = (item.images || []).length;
     const ytId = extractYouTubeId(item.videoUrl);
+    const driveVidId = !ytId ? window.API.extractDriveId(item.videoUrl) : '';
+    const hasEmbedVideo = Boolean(ytId || driveVidId);
+    const embedSrc = ytId
+      ? `https://www.youtube.com/embed/${escapeHtml(ytId)}?rel=0`
+      : driveVidId
+      ? `https://drive.google.com/file/d/${escapeHtml(driveVidId)}/preview`
+      : '';
+
     return `
       <h2 class="detail-title">${escapeHtml(item.title)}</h2>
 
@@ -1159,20 +1167,25 @@
       }
 
       ${
-        ytId
+        hasEmbedVideo
           ? `<div class="detail-video-box">
                ${
                  navigator.onLine
                    ? `<div class="video-aspect">
                         <iframe
-                          src="https://www.youtube.com/embed/${escapeHtml(ytId)}?rel=0"
+                          src="${embedSrc}"
                           title="${escapeHtml(item.title)}"
-                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                           allowfullscreen
                           loading="lazy"
                         ></iframe>
-                      </div>`
-                   : '<div class="video-offline-note">目前處於離線狀態，連網後即可於頁內直接播放 YouTube 影片</div>'
+                      </div>
+                      ${
+                        driveVidId
+                          ? `<a class="video-fallback-link" href="${escapeHtml(item.videoUrl)}" target="_blank" rel="noopener">若影片正在轉檔或無法內嵌播放，點此於 Google Drive 開啟</a>`
+                          : ''
+                      }`
+                   : '<div class="video-offline-note">目前處於離線狀態，連網後即可於頁內直接播放影片</div>'
                }
              </div>`
           : ''
@@ -1191,10 +1204,10 @@
       }
 
       ${
-        item.pdfUrl || (item.videoUrl && !ytId) || item.externalUrl
+        item.pdfUrl || (item.videoUrl && !hasEmbedVideo) || item.externalUrl
           ? `<div class="detail-resources">
                ${item.pdfUrl ? `<button class="btn btn-primary btn-sm" data-detail-act="open-pdf" type="button">${ICONS.file}<span>開啟 PDF 文件（可離線）</span></button>` : ''}
-               ${item.videoUrl && !ytId ? `<button class="btn btn-outline btn-sm" data-detail-act="open-video" type="button">${ICONS.video}<span>觀看影片（需連網）</span></button>` : ''}
+               ${item.videoUrl && !hasEmbedVideo ? `<button class="btn btn-outline btn-sm" data-detail-act="open-video" type="button">${ICONS.video}<span>觀看影片（需連網）</span></button>` : ''}
                ${item.externalUrl ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(item.externalUrl)}" target="_blank" rel="noopener">${ICONS.link}<span>開啟參考網頁</span></a>` : ''}
              </div>`
           : ''
@@ -1601,17 +1614,19 @@
     $('edit-featured').checked = src ? Boolean(src.featured) : false;
     $('edit-allow-share').checked = src ? src.allowShare !== false : true;
 
-    // 若原本就有 PDF / 影片 / 連結，自動展開附加檔案折疊區
-    $('editor-media-fold').open = Boolean(
-      src && (src.pdfUrl || src.videoUrl || src.externalUrl)
-    );
+    // 若原本就有 PDF / 參考網頁連結，自動展開附加檔案折疊區
+    $('editor-media-fold').open = Boolean(src && (src.pdfUrl || src.externalUrl));
 
     $('editor-danger-zone').classList.toggle('hidden', !isEdit);
 
     state.editingImages = src && Array.isArray(src.images) ? [...src.images] : [];
     $('edit-images-text').value = state.editingImages.join('\n');
     $('edit-image-upload-status').textContent = '';
+    $('edit-video-upload-status').textContent = '';
     $('edit-pdf-upload-status').textContent = '';
+    $('image-upload-progress')?.classList.add('hidden');
+    $('video-upload-progress')?.classList.add('hidden');
+    $('pdf-upload-progress')?.classList.add('hidden');
 
     renderEditorCategoryChips();
     renderEditorTypeChips();
@@ -1816,6 +1831,32 @@
         resolveMediaObjectUrl(rawUrl).then((u) => mount(u)).catch(() => {});
       }
     });
+  }
+
+  function setUploadProgress(prefix, show, text = '', pct = 0) {
+    const box = $(`${prefix}-upload-progress`);
+    const label = $(`${prefix}-upload-progress-text`);
+    const pctEl = $(`${prefix}-upload-progress-pct`);
+    const bar = $(`${prefix}-upload-progress-bar`);
+    if (!box) return;
+    box.classList.toggle('hidden', !show);
+    if (show) {
+      if (label) label.textContent = text;
+      if (pctEl) pctEl.textContent = `${pct}%`;
+      if (bar) bar.style.width = `${pct}%`;
+    }
+  }
+
+  function openLargeVideoModal(file) {
+    const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+    $('large-video-desc').textContent =
+      `這支影片「${file.name}」大小為 ${sizeMb} MB（超過網頁直傳 18 MB 上限）。請點下方直接開啟雲端上傳（不限大小），上傳完複製連結貼在下面即可在頁內直接播放！`;
+    $('large-video-url-input').value = '';
+    $('large-video-modal').classList.remove('hidden');
+  }
+
+  function closeLargeVideoModal() {
+    $('large-video-modal').classList.add('hidden');
   }
 
   // ===== 9. 樹狀抽屜與彈窗 =====
@@ -2029,32 +2070,123 @@
       if (files.length === 0) return;
       const compress = $('edit-compress-img').checked;
       const status = $('edit-image-upload-status');
+      status.textContent = '';
+      let okCount = 0;
+
       for (let i = 0; i < files.length; i++) {
-        status.textContent = `正在上傳照片 (${i + 1}/${files.length})...`;
         try {
-          const uploaded = await window.API.uploadFile(files[i], compress);
+          const uploaded = await window.API.uploadFile(files[i], compress, (pct, phase) => {
+            const overall = Math.round(((i + pct / 100) / files.length) * 100);
+            const phaseText = phase === 'processing' ? '雲端寫入中' : '上傳中';
+            setUploadProgress(
+              'image',
+              true,
+              `第 ${i + 1} / ${files.length} 張（${phaseText}）`,
+              overall
+            );
+          });
           state.editingImages.push(uploaded.driveUrl);
           $('edit-images-text').value = state.editingImages.join('\n');
           renderEditingImages();
           saveEditorDraft();
+          okCount++;
         } catch (err) {
           showToast(err.message || '圖片上傳失敗', 'error');
         }
       }
-      status.textContent = `已加入 ${files.length} 張照片`;
+      setUploadProgress('image', true, `已完成上傳 ${okCount} 張照片`, 100);
+      setTimeout(() => setUploadProgress('image', false), 1400);
+      status.textContent = okCount > 0 ? `已加入 ${okCount} 張照片` : '';
       e.target.value = '';
+    });
+
+    // 短影片直接上傳（<= 18MB 顯示即時進度條；> 18MB 自動彈出大影片引導視窗）
+    $('edit-video-file-input')?.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      e.target.value = '';
+
+      if (file.size > 18 * 1024 * 1024) {
+        openLargeVideoModal(file);
+        return;
+      }
+
+      const status = $('edit-video-upload-status');
+      status.textContent = '';
+      setUploadProgress('video', true, '準備上傳影片...', 3);
+      try {
+        const uploaded = await window.API.uploadFile(file, false, (pct, phase) => {
+          const msg =
+            phase === 'processing'
+              ? '影片已送出，Google Drive 寫入中...'
+              : '正在上傳影片至 Google Drive...';
+          setUploadProgress('video', true, msg, pct);
+        });
+        $('edit-video-url').value = uploaded.driveUrl;
+        saveEditorDraft();
+        setUploadProgress('video', true, '影片上傳完成！', 100);
+        setTimeout(() => setUploadProgress('video', false), 1500);
+        status.textContent = `已上傳：${uploaded.fileName}（頁內可直接播放）`;
+        showToast('影片已成功上傳至 Google Drive', 'success');
+      } catch (err) {
+        setUploadProgress('video', false);
+        if (err && err.code === 'FILE_TOO_LARGE') {
+          openLargeVideoModal(file);
+        } else {
+          showToast(err.message || '影片上傳失敗', 'error');
+        }
+      }
+    });
+
+    // 大影片引導視窗事件
+    $('large-video-close')?.addEventListener('click', closeLargeVideoModal);
+    $('large-video-modal')?.addEventListener('click', (e) => {
+      if (e.target === $('large-video-modal')) closeLargeVideoModal();
+    });
+    $('btn-large-video-paste')?.addEventListener('click', async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text && text.trim()) {
+          $('large-video-url-input').value = text.trim();
+          showToast('已從剪貼簿貼上連結', 'success', 1600);
+        } else {
+          showToast('剪貼簿目前沒有連結', 'warn', 1600);
+        }
+      } catch {
+        showToast('請長按上方輸入框直接貼上連結', 'info', 2000);
+      }
+    });
+    $('btn-large-video-apply')?.addEventListener('click', () => {
+      const url = $('large-video-url-input').value.trim();
+      if (!url) {
+        showToast('請先貼上 Google Drive 或 YouTube 連結', 'warn');
+        return;
+      }
+      $('edit-video-url').value = url;
+      $('edit-video-upload-status').textContent = '已套用雲端影片連結（頁內可直接播放）';
+      saveEditorDraft();
+      closeLargeVideoModal();
+      showToast('已套用影片連結！', 'success');
     });
 
     $('edit-pdf-file-input')?.addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       const status = $('edit-pdf-upload-status');
-      status.textContent = '正在上傳 PDF 至 Google Drive...';
+      status.textContent = '';
+      setUploadProgress('pdf', true, '正在上傳 PDF...', 5);
       try {
-        const uploaded = await window.API.uploadFile(file, false);
+        const uploaded = await window.API.uploadFile(file, false, (pct, phase) => {
+          const msg = phase === 'processing' ? 'Google Drive 寫入中...' : '正在上傳 PDF...';
+          setUploadProgress('pdf', true, msg, pct);
+        });
         $('edit-pdf-url').value = uploaded.driveUrl;
+        saveEditorDraft();
+        setUploadProgress('pdf', true, 'PDF 上傳完成！', 100);
+        setTimeout(() => setUploadProgress('pdf', false), 1400);
         status.textContent = `已上傳：${uploaded.fileName}`;
       } catch (err) {
+        setUploadProgress('pdf', false);
         status.textContent = '';
         showToast(err.message || 'PDF 上傳失敗', 'error');
       }
