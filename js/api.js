@@ -92,52 +92,26 @@
     return data;
   }
 
-  // 支援即時上傳進度 (0~100%) 的 POST（用於圖片、PDF、短影片上傳）
-  function postGASWithProgress(payload, onProgress) {
-    return new Promise((resolve, reject) => {
-      const url = window.APP_CONFIG.GAS_API_URL.trim();
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', url, true);
-      xhr.setRequestHeader('Content-Type', 'text/plain;charset=utf-8');
-
-      if (xhr.upload && typeof onProgress === 'function') {
-        xhr.upload.onprogress = (e) => {
-          if (e.lengthComputable && e.total > 0) {
-            // 上傳階段佔 5% ~ 90%，最後 10% 留給雲端寫入 Google Drive
-            const pct = Math.min(90, Math.max(5, Math.round((e.loaded / e.total) * 85) + 5));
-            onProgress(pct, 'uploading');
-          }
-        };
-        xhr.upload.onload = () => {
-          onProgress(92, 'processing');
-        };
-      }
-
-      xhr.onload = () => {
-        if (xhr.status < 200 || xhr.status >= 300) {
-          reject(new Error('伺服器連線失敗 (HTTP ' + xhr.status + ')'));
-          return;
+  // 改用 fetch（避免 XHR upload.onprogress 觸發 GAS 不支援的 CORS OPTIONS 預檢）並搭配平滑進度回報
+  async function postGASWithProgress(payload, onProgress) {
+    let pct = 12;
+    let timer = null;
+    if (typeof onProgress === 'function') {
+      onProgress(pct, 'uploading');
+      timer = setInterval(() => {
+        if (pct < 86) {
+          pct = Math.min(86, pct + Math.max(2, Math.round((88 - pct) * 0.18)));
+          onProgress(pct, pct >= 75 ? 'processing' : 'uploading');
         }
-        try {
-          const data = JSON.parse(xhr.responseText);
-          if (!data.ok) {
-            const err = new Error(data.error || '操作失敗');
-            err.code = data.code || '';
-            reject(err);
-            return;
-          }
-          if (typeof onProgress === 'function') onProgress(100, 'done');
-          resolve(data);
-        } catch {
-          reject(new Error('雲端回傳格式錯誤，請確認檔案未超過大小上限'));
-        }
-      };
-
-      xhr.onerror = () => reject(new Error('網路連線中斷或檔案過大，上傳失敗'));
-      xhr.ontimeout = () => reject(new Error('上傳逾時，請改用較小檔案或透過 Google Drive App 上傳'));
-      xhr.timeout = 180000;
-      xhr.send(JSON.stringify(payload));
-    });
+      }, 350);
+    }
+    try {
+      const data = await postGAS(payload);
+      if (typeof onProgress === 'function') onProgress(100, 'done');
+      return data;
+    } finally {
+      if (timer) clearInterval(timer);
+    }
   }
 
   // ===== 登入認證 =====

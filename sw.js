@@ -1,4 +1,4 @@
-const CACHE_NAME = 'weichen-db-v2.9.0';
+const CACHE_NAME = 'weichen-db-v2.9.1';
 const APP_SHELL = [
   './',
   './index.html',
@@ -84,23 +84,36 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 同源靜態資源 & PDF.js：快取優先 + 背景更新 (Stale-While-Revalidate)
+  // 同源靜態資源：網路優先（有網路永遠抓最新版，離線時自動退回快取）；PDF.js 快取優先
   const isSameOrigin = url.origin === self.location.origin;
   const isPdfJs = url.hostname.includes('cdnjs.cloudflare.com') && url.pathname.includes('pdf.js');
 
-  if (isSameOrigin || isPdfJs) {
+  if (isSameOrigin) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(req, clone));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req))
+    );
+    return;
+  }
+
+  if (isPdfJs) {
     event.respondWith(
       caches.match(req).then((cached) => {
-        const networkPromise = fetch(req)
-          .then((res) => {
-            if (res && res.ok) {
-              const clone = res.clone();
-              caches.open(CACHE_NAME).then((c) => c.put(req, clone));
-            }
-            return res;
-          })
-          .catch(() => cached);
-        return cached || networkPromise;
+        if (cached) return cached;
+        return fetch(req).then((res) => {
+          if (res && res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(req, clone));
+          }
+          return res;
+        });
       })
     );
   }

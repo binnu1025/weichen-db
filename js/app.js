@@ -2027,6 +2027,28 @@
 
     // 頂部與懸浮按鈕
     $('btn-sync')?.addEventListener('click', () => syncFromCloud(true));
+    $('btn-force-update')?.addEventListener('click', async () => {
+      if (!navigator.onLine) {
+        showToast('目前處於離線狀態，請連網後再更新', 'warn');
+        return;
+      }
+      const btn = $('btn-force-update');
+      btn.disabled = true;
+      btn.textContent = '正在更新至最新版...';
+      try {
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
+        }
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+        window.location.reload();
+      } catch {
+        window.location.reload();
+      }
+    });
     $('btn-open-whitelist')?.addEventListener('click', openWhitelistModal);
     $('whitelist-close')?.addEventListener('click', () => $('whitelist-modal').classList.add('hidden'));
     $('whitelist-modal')?.addEventListener('click', (e) => {
