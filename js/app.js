@@ -1164,7 +1164,9 @@
     const freq = new Map();
     state.items.forEach((it) => {
       (it.tags || []).forEach((t) => freq.set(t, (freq.get(t) || 0) + 2));
-      if (it.product) freq.set(it.product, (freq.get(it.product) || 0) + 1);
+      if (it.product && !String(it.product).startsWith('theme:')) {
+        freq.set(it.product, (freq.get(it.product) || 0) + 1);
+      }
     });
     const hotTerms = Array.from(freq.entries())
       .sort((a, b) => b[1] - a[1])
@@ -2063,11 +2065,12 @@
     try {
       const item = await window.API.getPublicItem(id, shareToken);
       document.title = `${item.title} - ${(window.APP_CONFIG && window.APP_CONFIG.SITE_NAME) || '緯宸資料庫'}`;
+      const cleanProd = item.product && !String(item.product).startsWith('theme:') ? item.product : '';
       const badgesHtml = `
         <div class="story-kicker" style="margin-bottom:10px">
-          ${item.product ? `<span class="badge badge-forest">${escapeHtml(item.product)}</span>` : ''}
+          ${cleanProd ? `<span class="badge badge-forest">${escapeHtml(cleanProd)}</span>` : ''}
+          ${splitMulti(item.category).map((c) => `<span class="badge badge-forest">${escapeHtml(c)}</span>`).join('')}
           <span class="badge badge-sage">${escapeHtml(item.contentType || '分享')}</span>
-          ${item.category ? `<span class="badge badge-muted">${escapeHtml(item.category)}</span>` : ''}
         </div>`;
       box.innerHTML = badgesHtml + buildItemDetailHtml(item, true);
       await wireItemDetailInteractions(box, item, { id, shareToken });
@@ -2137,7 +2140,7 @@
           <section id="pack-art-${idx}" class="pack-article-card">
             <div class="pack-article-num">精選 ${idx + 1} / ${loaded.length}</div>
             <div class="story-kicker" style="margin-bottom:8px">
-              ${entry.item.product ? `<span class="badge badge-forest">${escapeHtml(entry.item.product)}</span>` : ''}
+              ${entry.item.product && !String(entry.item.product).startsWith('theme:') ? `<span class="badge badge-forest">${escapeHtml(entry.item.product)}</span>` : ''}
               <span class="badge badge-sage">${escapeHtml(entry.item.contentType || '分享')}</span>
             </div>
             ${buildItemDetailHtml(entry.item, true, { hideFooterCard: true })}

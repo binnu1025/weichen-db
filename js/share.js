@@ -4,10 +4,40 @@
  * - 模式 B：產生「單篇免密碼閱讀網址」，一鍵帶入 LINE 分享給朋友/客戶
  */
 (function () {
+  function getCleanProduct(item) {
+    const p = String((item && item.product) || '').trim();
+    return p.startsWith('theme:') ? '' : p;
+  }
+
+  function isAudioShare(item) {
+    if (!item) return false;
+    if (Array.isArray(item.audios) && item.audios.length > 0) return true;
+    if (item.audioUrl) return true;
+    return String(item.contentType || '').includes('錄音檔') || String(item.category || '').includes('語音課程');
+  }
+
+  function getPrimaryCategory(item) {
+    const cats = String((item && item.category) || '')
+      .split(/[,，、\r\n]+/)
+      .map((s) => s.trim())
+      .filter((s) => s && s !== '語音課程 / 錄音庫');
+    return cats[0] || '';
+  }
+
+  function buildDisplayTitle(item) {
+    const audio = isAudioShare(item);
+    const cat = getPrimaryCategory(item);
+    const prod = getCleanProduct(item);
+    if (audio) {
+      return cat ? `🎙️【${cat}】${item.title}` : `🎙️ ${item.title}`;
+    }
+    if (prod) return `✨【${prod}】${item.title}`;
+    if (cat) return `✨【${cat}】${item.title}`;
+    return `✨ ${item.title}`;
+  }
+
   function buildShareText(item) {
-    const parts = [];
-    if (item.product) parts.push(`【${item.product}】${item.title}`);
-    else parts.push(item.title);
+    const parts = [buildDisplayTitle(item)];
 
     if (item.summary) parts.push('\n' + item.summary.trim());
     const videos = Array.isArray(item.videos) && item.videos.length > 0
@@ -98,9 +128,10 @@
           : (rec.mimeType || '').includes('png')
           ? 'png'
           : 'jpg';
+        const cleanProd = getCleanProduct(item);
         const safeName = (rec.fileName && rec.fileName.includes('.'))
           ? rec.fileName
-          : `${item.product || item.title}_${i + 1}.${ext}`.replace(/[\\/:*?"<>|]/g, '_');
+          : `${cleanProd || item.title}_${i + 1}.${ext}`.replace(/[\\/:*?"<>|]/g, '_');
         files.push(new File([rec.blob], safeName, { type: rec.mimeType || 'image/jpeg' }));
       } catch (err) {
         console.warn('準備分享檔案失敗:', err);
@@ -147,13 +178,17 @@
       return;
     }
     const url = buildPublicShareUrl(item);
-    const titleLine = item.product ? `【${item.product}】${item.title}` : item.title;
-    const text = `${titleLine}\n\n點這裡看完整案例、照片與說明：\n${url}`;
+    const titleLine = buildDisplayTitle(item);
+    const isAudio = isAudioShare(item);
+    const inviteLine = isAudio
+      ? '🎧 點連結直接線上收聽（支援關螢幕背景播放・倍速・重點筆記）：'
+      : '📖 點這裡看完整圖文故事與照片：';
+    const text = `${titleLine}\n${inviteLine}\n${url}`;
     await copyText(url);
 
     if (navigator.share) {
       try {
-        await navigator.share({ title: titleLine, text: titleLine, url });
+        await navigator.share({ title: titleLine, text: `${titleLine}\n${inviteLine}`, url });
         return;
       } catch (err) {
         if (err && err.name === 'AbortError') return;
