@@ -396,16 +396,16 @@
           </details>
         </div>
 
-        <!-- 影片上傳與連結（支援 18MB 內短片直傳 + 大影片智慧引導 + YouTube/Drive 頁內播放） -->
+        <!-- 多支影片上傳與管理（大檔直傳擁有者 5TB + 可調整順序 + 頁內直接播放） -->
         <div class="upload-box">
           <div class="upload-box-header">
-            <span>影片分享（支援頁內直接播放）</span>
-            <span class="field-hint">22MB 內直傳・大檔自動建資料夾</span>
+            <span>影片分享（支援多支・大檔直傳 5TB）</span>
+            <span class="field-hint">可多選上傳並調整前後順序</span>
           </div>
           <label class="upload-drop-btn video-drop-btn">
             <svg viewBox="0 0 24 24" class="svg-ico"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-            <span>從手機相簿 / 電腦選擇影片上傳</span>
-            <input type="file" id="edit-video-file-input" accept="video/*" hidden />
+            <span>從手機相簿 / 電腦選擇影片上傳（支援大檔）</span>
+            <input type="file" id="edit-video-file-input" accept="video/*" multiple hidden />
           </label>
           <div id="video-upload-progress" class="upload-progress hidden">
             <div class="upload-progress-head">
@@ -417,7 +417,11 @@
             </div>
           </div>
           <span id="edit-video-upload-status" class="upload-status"></span>
-          <input type="url" id="edit-video-url" class="input" placeholder="或直接貼上 YouTube / Google Drive 影片連結" />
+          <div id="edit-video-list" class="edit-video-list"></div>
+          <div class="input-group">
+            <input type="url" id="edit-video-url" class="input" placeholder="貼上 YouTube / Google Drive 影片連結..." />
+            <button type="button" id="btn-add-video-url" class="btn btn-outline btn-sm">加入</button>
+          </div>
         </div>
 
         <!-- 標籤（支援快速點選複選常用標籤 + 自由輸入） -->

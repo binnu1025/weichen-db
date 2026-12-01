@@ -151,6 +151,10 @@ function doPost(e) {
         return handleDeleteItem_(req);
       case 'uploadFile':
         return handleUploadFile_(req);
+      case 'initResumableUpload':
+        return handleInitResumableUpload_(req);
+      case 'finalizeUploadedFile':
+        return handleFinalizeUploadedFile_(req);
       case 'ensureItemFolder':
         return handleEnsureItemFolder_(req);
       case 'getFile':
@@ -459,8 +463,10 @@ function handleOrganizeExistingFiles_(req) {
         var fid = extractDriveId_(u);
         if (fid) tasks.push({ fileId: fid, mediaType: 'image' });
       });
-      var vidId = extractDriveId_(item.videoUrl || '');
-      if (vidId) tasks.push({ fileId: vidId, mediaType: 'video' });
+      (item.videos || []).forEach(function (u) {
+        var fid = extractDriveId_(u);
+        if (fid) tasks.push({ fileId: fid, mediaType: 'video' });
+      });
       var pdfId = extractDriveId_(item.pdfUrl || '');
       if (pdfId) tasks.push({ fileId: pdfId, mediaType: 'pdf' });
 
@@ -599,6 +605,10 @@ function handleSaveItem_(req) {
       ? input.tags.map(function (s) { return String(s || '').trim(); }).filter(Boolean).join(', ')
       : String(input.tags || '').trim();
 
+    const videosStr = Array.isArray(input.videos)
+      ? input.videos.map(function (s) { return String(s || '').trim(); }).filter(Boolean).join('\n')
+      : String(input.videoUrl || '').trim();
+
     const rowData = [
       id,
       String(input.title || '').trim(),
@@ -609,7 +619,7 @@ function handleSaveItem_(req) {
       String(input.summary || '').trim(),
       imagesStr,
       String(input.pdfUrl || '').trim(),
-      String(input.videoUrl || '').trim(),
+      videosStr,
       String(input.externalUrl || '').trim(),
       Boolean(input.featured),
       input.allowShare === false ? false : true,
@@ -721,6 +731,86 @@ function handleEnsureItemFolder_(req) {
     bucketName: res.bucketName,
     folderPath: UPLOAD_FOLDER_NAME + '/' + res.bucketName + '/' + res.sub.getName(),
     folderUrl: 'https://drive.google.com/drive/folders/' + id
+  });
+}
+
+/**
+ * 擁有者預授權大檔直傳（突破 22MB 上限，且任何管理員上傳皆存進擁有者的 5TB 空間）
+ */
+function handleInitResumableUpload_(req) {
+  const session = requireAuth_(req.token, true);
+  if (!session) return jsonResponse_({ ok: false, error: '需要管理員權限才能上傳檔案', code: 'FORBIDDEN' });
+
+  const fileName = String(req.fileName || ('video_' + Date.now() + '.mp4')).trim();
+  const mimeType = String(req.mimeType || 'video/mp4').trim();
+  const origin = String(req.origin || '').trim();
+  const mediaType = req.mediaType || (mimeType.indexOf('video/') === 0 ? 'video' : mimeType === 'application/pdf' ? 'pdf' : 'image');
+
+  const folderInfo = getOrCreateItemFolder_(req.folderName || '', mediaType);
+  const targetFolder = folderInfo.sub;
+
+  const metadata = {
+    name: fileName,
+    parents: [targetFolder.getId()]
+  };
+
+  const headers = {
+    Authorization: 'Bearer ' + ScriptApp.getOAuthToken(),
+    'Content-Type': 'application/json; charset=UTF-8',
+    'X-Upload-Content-Type': mimeType
+  };
+  if (origin) {
+    headers['Origin'] = origin;
+  }
+
+  const res = UrlFetchApp.fetch(
+    'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable',
+    {
+      method: 'post',
+      headers: headers,
+      payload: JSON.stringify(metadata),
+      muteHttpExceptions: true
+    }
+  );
+
+  const code = res.getResponseCode();
+  const resHeaders = res.getAllHeaders();
+  const uploadUrl = resHeaders['Location'] || resHeaders['location'] || '';
+
+  if (code < 200 || code >= 300 || !uploadUrl) {
+    return jsonResponse_({
+      ok: false,
+      error: '無法建立雲端直傳通道 (HTTP ' + code + ')：' + res.getContentText().slice(0, 200)
+    });
+  }
+
+  return jsonResponse_({
+    ok: true,
+    uploadUrl: uploadUrl,
+    folderName: targetFolder.getName(),
+    folderPath: UPLOAD_FOLDER_NAME + '/' + folderInfo.bucketName + '/' + targetFolder.getName()
+  });
+}
+
+function handleFinalizeUploadedFile_(req) {
+  const session = requireAuth_(req.token, true);
+  if (!session) return jsonResponse_({ ok: false, error: '需要管理員權限', code: 'FORBIDDEN' });
+
+  const fileId = String(req.fileId || '').trim();
+  if (!fileId) return jsonResponse_({ ok: false, error: '缺少檔案 ID' });
+
+  const file = DriveApp.getFileById(fileId);
+  try {
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (e) {}
+
+  return jsonResponse_({
+    ok: true,
+    fileId: fileId,
+    driveUrl: 'https://drive.google.com/file/d/' + fileId + '/view',
+    fileName: file.getName(),
+    mimeType: file.getMimeType(),
+    size: file.getSize()
   });
 }
 
@@ -906,6 +996,11 @@ function rowToItem_(row) {
     .map(function (s) { return s.trim(); })
     .filter(Boolean);
 
+  const rawVideos = String(row[9] || '').trim();
+  const videos = rawVideos
+    ? rawVideos.split(/[\r\n,]+/).map(function (s) { return s.trim(); }).filter(Boolean)
+    : [];
+
   return {
     id: String(row[0] || '').trim(),
     title: String(row[1] || '').trim(),
@@ -916,7 +1011,8 @@ function rowToItem_(row) {
     summary: String(row[6] || '').trim(),
     images: images,
     pdfUrl: String(row[8] || '').trim(),
-    videoUrl: String(row[9] || '').trim(),
+    videoUrl: videos[0] || '',
+    videos: videos,
     externalUrl: String(row[10] || '').trim(),
     featured: parseBool_(row[11], false),
     allowShare: parseBool_(row[12], true),

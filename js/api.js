@@ -365,19 +365,81 @@
     });
   }
 
+  // 透過擁有者預授權的 Google Drive Resumable Upload URI 直傳大檔（不限 22MB、全進擁有者 5TB、真實進度條）
+  async function uploadDirectToOwnerDrive(file, onProgress, folderMeta = {}) {
+    const session = getSession();
+    if (!session || session.role !== 'admin') throw new Error('需要管理員權限');
+
+    const mimeType = file.type || 'application/octet-stream';
+    const mediaType =
+      folderMeta.mediaType ||
+      (mimeType.startsWith('video/') ? 'video' : mimeType === 'application/pdf' ? 'pdf' : 'image');
+
+    if (typeof onProgress === 'function') onProgress(3, 'preparing');
+
+    // 步驟 1：向 Apps Script 申請一條綁定到擁有者 5TB 專屬資料夾的一次性直傳通道
+    const init = await postGAS({
+      action: 'initResumableUpload',
+      token: session.token,
+      fileName: file.name,
+      mimeType,
+      folderName: String(folderMeta.folderName || '').trim(),
+      mediaType,
+      origin: window.location.origin
+    });
+
+    // 步驟 2：瀏覽器直接 PUT 原始檔案到 Google Drive（100% 真實位元組進度條）
+    const uploadedId = await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', init.uploadUrl, true);
+      xhr.setRequestHeader('Content-Type', mimeType);
+
+      if (xhr.upload && typeof onProgress === 'function') {
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable && e.total > 0) {
+            const pct = Math.min(94, Math.max(5, Math.round((e.loaded / e.total) * 89) + 5));
+            onProgress(pct, 'uploading');
+          }
+        };
+        xhr.upload.onload = () => onProgress(96, 'processing');
+      }
+
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            const body = JSON.parse(xhr.responseText);
+            if (body && body.id) {
+              resolve(body.id);
+              return;
+            }
+          } catch {}
+        }
+        reject(new Error('雲端直傳未完成 (HTTP ' + xhr.status + ')'));
+      };
+      xhr.onerror = () => reject(new Error('直傳通道連線失敗'));
+      xhr.ontimeout = () => reject(new Error('大檔上傳逾時，請確認網路穩定後再試'));
+      xhr.timeout = 0; // 大影片不設短逾時
+      xhr.send(file);
+    });
+
+    // 步驟 3：由 Apps Script 開啟檔案檢視權限並回傳網址
+    const finalized = await postGAS({
+      action: 'finalizeUploadedFile',
+      token: session.token,
+      fileId: uploadedId
+    });
+    if (typeof onProgress === 'function') onProgress(100, 'done');
+    return {
+      ...finalized,
+      folderName: init.folderName,
+      folderPath: init.folderPath
+    };
+  }
+
   async function uploadFile(file, enableImageCompress = true, onProgress = null, folderMeta = {}) {
     const isVideo = file.type.startsWith('video/');
-    const maxMb = isVideo
-      ? 22
-      : (window.APP_CONFIG && window.APP_CONFIG.MAX_UPLOAD_MB) || 18;
-    if (typeof onProgress === 'function') onProgress(3, 'preparing');
+    if (typeof onProgress === 'function') onProgress(2, 'preparing');
     const processed = await compressImageIfNeeded(file, enableImageCompress);
-    if (processed.size > maxMb * 1024 * 1024) {
-      const err = new Error(`檔案「${file.name}」超過 ${maxMb}MB 上限`);
-      err.code = 'FILE_TOO_LARGE';
-      err.sizeMb = (processed.size / (1024 * 1024)).toFixed(1);
-      throw err;
-    }
 
     if (isDemoMode()) {
       if (typeof onProgress === 'function') onProgress(60, 'uploading');
@@ -395,6 +457,24 @@
     const session = getSession();
     if (!session || session.role !== 'admin') throw new Error('需要管理員權限');
 
+    // 影片檔或大於 12MB 的檔案：自動啟用「擁有者 5TB 預授權直傳」（無上限＋真實進度條）
+    if (isVideo || processed.size > 12 * 1024 * 1024) {
+      try {
+        const directRes = await uploadDirectToOwnerDrive(processed, onProgress, folderMeta);
+        if (!isVideo && processed.size <= 15 * 1024 * 1024) {
+          await window.OfflineDB.saveFile(directRes.driveUrl, processed, directRes.fileName, directRes.mimeType);
+        }
+        return directRes;
+      } catch (directErr) {
+        // 若檔案小於 20MB 且直傳失敗，自動退回 GAS 通道；大於 20MB 則拋出 FILE_TOO_LARGE 開啟手動引導
+        if (processed.size > 20 * 1024 * 1024) {
+          const err = new Error(directErr.message || '大檔直傳失敗');
+          err.code = 'FILE_TOO_LARGE';
+          throw err;
+        }
+      }
+    }
+
     const base64 = await blobToBase64(processed);
     const data = await postGASWithProgress(
       {
@@ -409,7 +489,6 @@
       onProgress
     );
 
-    // 圖片與 PDF 上傳成功同時寫入本機離線快取；影片較大不佔用瀏覽器快取
     if (!processed.type.startsWith('video/')) {
       await window.OfflineDB.saveFile(data.driveUrl, processed, data.fileName, data.mimeType);
     }

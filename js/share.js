@@ -10,7 +10,14 @@
     else parts.push(item.title);
 
     if (item.summary) parts.push('\n' + item.summary.trim());
-    if (item.videoUrl) parts.push('\n🎬 影片連結：' + item.videoUrl);
+    const videos = Array.isArray(item.videos) && item.videos.length > 0
+      ? item.videos
+      : item.videoUrl ? [item.videoUrl] : [];
+    if (videos.length === 1) {
+      parts.push('\n🎬 影片連結：' + videos[0]);
+    } else if (videos.length > 1) {
+      parts.push('\n🎬 影片連結：\n' + videos.map((v, i) => `${i + 1}. ${v}`).join('\n'));
+    }
     if (item.externalUrl) parts.push('\n🔗 參考連結：' + item.externalUrl);
     return parts.join('\n');
   }

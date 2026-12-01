@@ -2051,7 +2051,7 @@ mark {
   font-size: 0.88rem;
 }
 
-/* 多圖左右排序按鈕 */
+/* 多圖左右排序按鈕（手機拇指好按尺寸） */
 .edit-image-order {
   position: absolute;
   top: 4px;
@@ -2061,13 +2061,14 @@ mark {
   z-index: 2;
 }
 .edit-order-btn {
-  width: 21px;
-  height: 21px;
-  border-radius: 6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
   border: none;
-  background: rgba(20, 26, 23, 0.74);
+  background: rgba(20, 26, 23, 0.78);
   color: #fff;
-  font-size: 0.78rem;
+  font-size: 0.9rem;
+  font-weight: 700;
   line-height: 1;
   display: inline-flex;
   align-items: center;
@@ -2075,6 +2076,78 @@ mark {
   cursor: pointer;
 }
 .edit-order-btn:hover { background: var(--forest); }
+
+/* 多支影片清單 & 閱讀頁多影片頁籤 */
+.edit-video-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.edit-video-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+}
+.edit-video-meta {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+}
+.edit-video-badge {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--forest);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.edit-video-label {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.edit-video-ctrls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.video-tab-bar {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 10px 12px 8px;
+  background: #1b221e;
+  scrollbar-width: none;
+}
+.video-tab-bar::-webkit-scrollbar { display: none; }
+.video-tab-btn {
+  flex-shrink: 0;
+  padding: 5px 12px;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.85);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.video-tab-btn.active {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #fff;
+}
 
 /* 多篇打包分享模式 */
 .icon-btn.active-mode {

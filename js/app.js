@@ -36,6 +36,7 @@
     searchQuery: '',
 
     editingImages: [],
+    editingVideos: [],
     isBatchDownloading: false,
     packMode: false,
     packSelectedIds: []
@@ -169,6 +170,17 @@
     const driveId = window.API.extractDriveId(urlOrId);
     if (!driveId) return '';
     return `https://lh3.googleusercontent.com/d/${driveId}=w${width}`;
+  }
+
+  function getItemVideos(item) {
+    if (!item) return [];
+    if (Array.isArray(item.videos) && item.videos.length > 0) {
+      return item.videos.map((s) => String(s || '').trim()).filter(Boolean);
+    }
+    return String(item.videoUrl || '')
+      .split(/[\r\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
   }
 
   function extractYouTubeId(url) {
@@ -704,7 +716,10 @@
             <div class="cover-overlay-bottom">
               ${imgCount > 0 ? `<span class="badge badge-glass">${ICONS.image} ${imgCount}</span>` : ''}
               ${item.pdfUrl ? `<span class="badge badge-glass">${ICONS.file} PDF</span>` : ''}
-              ${item.videoUrl ? `<span class="badge badge-glass">${ICONS.video} 影片</span>` : ''}
+              ${(() => {
+                const vc = getItemVideos(item).length;
+                return vc > 0 ? `<span class="badge badge-glass">${ICONS.video} ${vc > 1 ? vc : '影片'}</span>` : '';
+              })()}
             </div>
           </div>
 
@@ -978,7 +993,8 @@
       summary: $('edit-summary').value,
       images: state.editingImages,
       pdfUrl: $('edit-pdf-url').value,
-      videoUrl: $('edit-video-url').value,
+      videos: state.editingVideos,
+      videoUrl: state.editingVideos[0] || '',
       externalUrl: $('edit-external-url').value,
       featured: $('edit-featured').checked,
       allowShare: $('edit-allow-share').checked,
@@ -1150,14 +1166,24 @@
   function buildItemDetailHtml(item, isPublicView, options = {}) {
     const { hideFooterCard = false } = options;
     const imgCount = (item.images || []).length;
-    const ytId = extractYouTubeId(item.videoUrl);
-    const driveVidId = !ytId ? window.API.extractDriveId(item.videoUrl) : '';
-    const hasEmbedVideo = Boolean(ytId || driveVidId);
-    const embedSrc = ytId
-      ? `https://www.youtube.com/embed/${escapeHtml(ytId)}?rel=0`
-      : driveVidId
-      ? `https://drive.google.com/file/d/${escapeHtml(driveVidId)}/preview`
-      : '';
+    const videos = getItemVideos(item);
+
+    const buildVideoFrameHtml = (url) => {
+      const yt = extractYouTubeId(url);
+      const gd = !yt ? window.API.extractDriveId(url) : '';
+      if (yt) {
+        return `<div class="video-aspect">
+          <iframe src="https://www.youtube.com/embed/${escapeHtml(yt)}?rel=0" title="${escapeHtml(item.title)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe>
+        </div>`;
+      }
+      if (gd) {
+        return `<div class="video-aspect">
+          <iframe src="https://drive.google.com/file/d/${escapeHtml(gd)}/preview" title="${escapeHtml(item.title)}" allow="autoplay; fullscreen" allowfullscreen loading="lazy"></iframe>
+        </div>
+        <a class="video-fallback-link" href="${escapeHtml(url)}" target="_blank" rel="noopener">若影片正在轉檔或無法內嵌播放，點此於 Google Drive 開啟</a>`;
+      }
+      return `<div class="video-offline-note"><a class="btn btn-outline btn-sm" href="${escapeHtml(url)}" target="_blank" rel="noopener">開啟外部影片連結</a></div>`;
+    };
 
     return `
       <h2 class="detail-title">${escapeHtml(item.title)}</h2>
@@ -1175,26 +1201,27 @@
       }
 
       ${
-        hasEmbedVideo
-          ? `<div class="detail-video-box">
+        videos.length > 0
+          ? `<div class="detail-video-box" id="detail-video-box">
                ${
-                 navigator.onLine
-                   ? `<div class="video-aspect">
-                        <iframe
-                          src="${embedSrc}"
-                          title="${escapeHtml(item.title)}"
-                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-                          allowfullscreen
-                          loading="lazy"
-                        ></iframe>
-                      </div>
-                      ${
-                        driveVidId
-                          ? `<a class="video-fallback-link" href="${escapeHtml(item.videoUrl)}" target="_blank" rel="noopener">若影片正在轉檔或無法內嵌播放，點此於 Google Drive 開啟</a>`
-                          : ''
-                      }`
-                   : '<div class="video-offline-note">目前處於離線狀態，連網後即可於頁內直接播放影片</div>'
+                 videos.length > 1
+                   ? `<div class="video-tab-bar" id="detail-video-tabs">
+                        ${videos
+                          .map(
+                            (_, idx) =>
+                              `<button type="button" class="video-tab-btn ${idx === 0 ? 'active' : ''}" data-video-tab="${idx}">影片 ${idx + 1}</button>`
+                          )
+                          .join('')}
+                      </div>`
+                   : ''
                }
+               <div id="detail-video-stage">
+                 ${
+                   navigator.onLine
+                     ? buildVideoFrameHtml(videos[0])
+                     : '<div class="video-offline-note">目前處於離線狀態，連網後即可於頁內直接播放影片</div>'
+                 }
+               </div>
              </div>`
           : ''
       }
@@ -1212,10 +1239,9 @@
       }
 
       ${
-        item.pdfUrl || (item.videoUrl && !hasEmbedVideo) || item.externalUrl
+        item.pdfUrl || item.externalUrl
           ? `<div class="detail-resources">
                ${item.pdfUrl ? `<button class="btn btn-primary btn-sm" data-detail-act="open-pdf" type="button">${ICONS.file}<span>開啟 PDF 文件（可離線）</span></button>` : ''}
-               ${item.videoUrl && !hasEmbedVideo ? `<button class="btn btn-outline btn-sm" data-detail-act="open-video" type="button">${ICONS.video}<span>觀看影片（需連網）</span></button>` : ''}
                ${item.externalUrl ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(item.externalUrl)}" target="_blank" rel="noopener">${ICONS.link}<span>開啟參考網頁</span></a>` : ''}
              </div>`
           : ''
@@ -1442,6 +1468,34 @@
       }
     }
 
+    // 多支影片頁籤切換
+    const videos = getItemVideos(item);
+    const videoTabs = container.querySelector('#detail-video-tabs');
+    const videoStage = container.querySelector('#detail-video-stage');
+    if (videoTabs && videoStage && videos.length > 1) {
+      videoTabs.querySelectorAll('[data-video-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.videoTab);
+          const url = videos[idx];
+          if (!url) return;
+          videoTabs.querySelectorAll('[data-video-tab]').forEach((b) => b.classList.toggle('active', b === btn));
+          if (!navigator.onLine) {
+            videoStage.innerHTML = '<div class="video-offline-note">目前處於離線狀態，連網後即可於頁內直接播放影片</div>';
+            return;
+          }
+          const yt = extractYouTubeId(url);
+          const gd = !yt ? window.API.extractDriveId(url) : '';
+          if (yt) {
+            videoStage.innerHTML = `<div class="video-aspect"><iframe src="https://www.youtube.com/embed/${escapeHtml(yt)}?rel=0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`;
+          } else if (gd) {
+            videoStage.innerHTML = `<div class="video-aspect"><iframe src="https://drive.google.com/file/d/${escapeHtml(gd)}/preview" allow="autoplay; fullscreen" allowfullscreen></iframe></div><a class="video-fallback-link" href="${escapeHtml(url)}" target="_blank" rel="noopener">若影片正在轉檔或無法內嵌播放，點此於 Google Drive 開啟</a>`;
+          } else {
+            videoStage.innerHTML = `<div class="video-offline-note"><a class="btn btn-outline btn-sm" href="${escapeHtml(url)}" target="_blank" rel="noopener">開啟外部影片連結</a></div>`;
+          }
+        });
+      });
+    }
+
     container.querySelector('[data-detail-act="copy-text"]')?.addEventListener('click', async () => {
       await window.ShareHelper.copyText(window.ShareHelper.buildShareText(item));
       showToast('已複製故事與介紹文案', 'success');
@@ -1617,7 +1671,7 @@
       : (draft && draft.tags) || '';
     $('edit-summary').value = (src && src.summary) || '';
     $('edit-pdf-url').value = (src && src.pdfUrl) || '';
-    $('edit-video-url').value = (src && src.videoUrl) || '';
+    $('edit-video-url').value = '';
     $('edit-external-url').value = (src && src.externalUrl) || '';
     $('edit-featured').checked = src ? Boolean(src.featured) : false;
     $('edit-allow-share').checked = src ? src.allowShare !== false : true;
@@ -1628,6 +1682,7 @@
     $('editor-danger-zone').classList.toggle('hidden', !isEdit);
 
     state.editingImages = src && Array.isArray(src.images) ? [...src.images] : [];
+    state.editingVideos = src ? getItemVideos(src) : [];
     $('edit-images-text').value = state.editingImages.join('\n');
     $('edit-image-upload-status').textContent = '';
     $('edit-video-upload-status').textContent = '';
@@ -1640,6 +1695,7 @@
     renderEditorTypeChips();
     renderEditorTagChips();
     renderEditingImages();
+    renderEditingVideos();
 
     $('editor-modal').classList.remove('hidden');
     document.body.style.overflow = 'hidden';
@@ -1838,6 +1894,56 @@
       } else {
         resolveMediaObjectUrl(rawUrl).then((u) => mount(u)).catch(() => {});
       }
+    });
+  }
+
+  function renderEditingVideos() {
+    const list = $('edit-video-list');
+    if (!list) return;
+    if (state.editingVideos.length === 0) {
+      list.innerHTML = '';
+      return;
+    }
+    list.innerHTML = state.editingVideos
+      .map((u, idx) => {
+        const isYt = Boolean(extractYouTubeId(u));
+        const isDrive = Boolean(window.API.extractDriveId(u));
+        const sourceLabel = isYt ? 'YouTube 影片' : isDrive ? 'Google Drive 影片' : u;
+        return `
+        <div class="edit-video-row">
+          <div class="edit-video-meta">
+            <span class="edit-video-badge">影片 ${idx + 1}</span>
+            <span class="edit-video-label" title="${escapeHtml(u)}">${escapeHtml(sourceLabel)}</span>
+          </div>
+          <div class="edit-video-ctrls">
+            ${idx > 0 ? `<button type="button" class="edit-order-btn" data-vmove-idx="${idx}" data-vmove-dir="-1" title="往前移">‹</button>` : ''}
+            ${idx < state.editingVideos.length - 1 ? `<button type="button" class="edit-order-btn" data-vmove-idx="${idx}" data-vmove-dir="1" title="往後移">›</button>` : ''}
+            <button type="button" class="edit-order-btn" data-vremove-idx="${idx}" title="移除此影片">✕</button>
+          </div>
+        </div>`;
+      })
+      .join('');
+
+    list.querySelectorAll('[data-vmove-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.vmoveIdx);
+        const target = idx + Number(btn.dataset.vmoveDir);
+        if (target >= 0 && target < state.editingVideos.length) {
+          const tmp = state.editingVideos[idx];
+          state.editingVideos[idx] = state.editingVideos[target];
+          state.editingVideos[target] = tmp;
+          renderEditingVideos();
+          saveEditorDraft();
+        }
+      });
+    });
+
+    list.querySelectorAll('[data-vremove-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.editingVideos.splice(Number(btn.dataset.vremoveIdx), 1);
+        renderEditingVideos();
+        saveEditorDraft();
+      });
     });
   }
 
@@ -2294,48 +2400,69 @@
       e.target.value = '';
     });
 
-    // 短影片直接上傳（<= 22MB 顯示進度條直傳至專屬資料夾；> 22MB 自動彈出引導視窗）
+    // 多支影片直接上傳（大檔自動走擁有者 5TB 預授權直傳＋真實進度條，不互相覆蓋！）
     $('edit-video-file-input')?.addEventListener('change', async (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
+      const files = Array.from(e.target.files || []);
+      if (files.length === 0) return;
       e.target.value = '';
-
-      if (file.size > 22 * 1024 * 1024) {
-        openLargeVideoModal(file);
-        return;
-      }
 
       const folderName = ($('edit-title')?.value || '').trim();
       const status = $('edit-video-upload-status');
       status.textContent = '';
-      setUploadProgress('video', true, '準備上傳影片...', 3);
-      try {
-        const uploaded = await window.API.uploadFile(
-          file,
-          false,
-          (pct, phase) => {
-            const msg =
-              phase === 'processing'
-                ? '影片已送出，正在歸檔至 Google Drive...'
-                : '正在上傳影片至專屬資料夾...';
-            setUploadProgress('video', true, msg, pct);
-          },
-          { folderName, mediaType: 'video' }
-        );
-        $('edit-video-url').value = uploaded.driveUrl;
-        saveEditorDraft();
-        setUploadProgress('video', true, '影片上傳完成！', 100);
-        setTimeout(() => setUploadProgress('video', false), 1500);
-        status.textContent = `已上傳：${uploaded.fileName}（頁內可直接播放）`;
-        showToast('影片已歸檔至緯宸依潔資料庫/影片', 'success');
-      } catch (err) {
-        setUploadProgress('video', false);
-        if (err && err.code === 'FILE_TOO_LARGE') {
-          openLargeVideoModal(file);
-        } else {
-          showToast(err.message || '影片上傳失敗', 'error');
+      let okCount = 0;
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+        setUploadProgress('video', true, `準備上傳第 ${i + 1}/${files.length} 支影片 (${sizeMb} MB)...`, 3);
+        try {
+          const uploaded = await window.API.uploadFile(
+            file,
+            false,
+            (pct, phase) => {
+              const overall = Math.round(((i + pct / 100) / files.length) * 100);
+              const msg =
+                phase === 'processing'
+                  ? `第 ${i + 1}/${files.length} 支完成傳輸，設定權限中...`
+                  : `正在直傳第 ${i + 1}/${files.length} 支影片 (${sizeMb} MB)...`;
+              setUploadProgress('video', true, msg, overall);
+            },
+            { folderName, mediaType: 'video' }
+          );
+          state.editingVideos.push(uploaded.driveUrl);
+          renderEditingVideos();
+          saveEditorDraft();
+          okCount++;
+        } catch (err) {
+          setUploadProgress('video', false);
+          if (err && err.code === 'FILE_TOO_LARGE') {
+            openLargeVideoModal(file);
+          } else {
+            showToast(`「${file.name}」上傳失敗：` + (err.message || '請稍後再試'), 'error');
+          }
         }
       }
+
+      if (okCount > 0) {
+        setUploadProgress('video', true, `已完成上傳 ${okCount} 支影片！`, 100);
+        setTimeout(() => setUploadProgress('video', false), 1500);
+        status.textContent = `已新增 ${okCount} 支影片（全部歸檔進緯宸依潔資料庫/影片）`;
+        showToast(`已成功上傳 ${okCount} 支影片`, 'success');
+      }
+    });
+
+    // 手動貼連結加入多影片清單
+    $('btn-add-video-url')?.addEventListener('click', () => {
+      const url = $('edit-video-url').value.trim();
+      if (!url) {
+        showToast('請先貼上 YouTube 或 Google Drive 影片連結', 'warn', 1800);
+        return;
+      }
+      state.editingVideos.push(url);
+      $('edit-video-url').value = '';
+      renderEditingVideos();
+      saveEditorDraft();
+      showToast('已加入影片清單', 'success', 1600);
     });
 
     // 大影片引導視窗事件：點步驟 1A 自動在「緯宸依潔資料庫/影片」建好同名資料夾並直接開啟！
@@ -2385,11 +2512,12 @@
         showToast('請先貼上 Google Drive 或 YouTube 連結', 'warn');
         return;
       }
-      $('edit-video-url').value = url;
-      $('edit-video-upload-status').textContent = '已套用雲端影片連結（頁內可直接播放）';
+      state.editingVideos.push(url);
+      renderEditingVideos();
+      $('edit-video-upload-status').textContent = '已加入雲端影片清單（頁內可直接播放）';
       saveEditorDraft();
       closeLargeVideoModal();
-      showToast('已套用影片連結！', 'success');
+      showToast('已加入影片清單！', 'success');
     });
 
     $('edit-pdf-file-input')?.addEventListener('change', async (e) => {
@@ -2433,6 +2561,13 @@
         .map((s) => s.trim())
         .filter(Boolean);
 
+      // 若輸入框還有尚未按「加入」的影片連結，儲存時貼心自動納入清單
+      const pendingVideoUrl = $('edit-video-url').value.trim();
+      const finalVideos = [...state.editingVideos];
+      if (pendingVideoUrl && !finalVideos.includes(pendingVideoUrl)) {
+        finalVideos.push(pendingVideoUrl);
+      }
+
       const payload = {
         id: $('edit-id').value.trim(),
         shareToken: $('edit-share-token').value.trim(),
@@ -2444,7 +2579,8 @@
         summary: $('edit-summary').value.trim(),
         images: imagesFromText,
         pdfUrl: $('edit-pdf-url').value.trim(),
-        videoUrl: $('edit-video-url').value.trim(),
+        videoUrl: finalVideos[0] || '',
+        videos: finalVideos,
         externalUrl: $('edit-external-url').value.trim(),
         featured: $('edit-featured').checked,
         allowShare: $('edit-allow-share').checked
