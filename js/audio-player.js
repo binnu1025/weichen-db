@@ -20,6 +20,7 @@
   let currentBlobUrl = '';
   let lastSavedSec = 0;
   let isLoadingTrack = false;
+  let loadingPct = 0;
 
   const PLAY_SVG = '<svg viewBox="0 0 24 24" class="svg-ico"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
   const PAUSE_SVG = '<svg viewBox="0 0 24 24" class="svg-ico"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>';
@@ -102,7 +103,7 @@
       const sub = card.querySelector('.audio-track-sub');
       if (sub) {
         if (isCurrent && isLoadingTrack) {
-          sub.textContent = '緩衝載入中...';
+          sub.textContent = loadingPct > 0 ? `正在載入錄音 ${loadingPct}%（載完即支援離線）` : '正在連接錄音...';
         } else if (isPlayingNow) {
           sub.textContent = '正在播放中 · 點擊暫停';
         } else if (isCurrent && audio.currentTime > 2) {
@@ -136,7 +137,7 @@
     if (titleEl) titleEl.textContent = currentTrack.title;
     if (timeEl) {
       timeEl.textContent = isLoadingTrack
-        ? '緩衝載入中...'
+        ? (loadingPct > 0 ? `正在載入錄音 ${loadingPct}%...` : '正在連接錄音...')
         : `${formatTime(audio.currentTime)} / ${formatTime(audio.duration || 0)}`;
     }
     if (range) {
@@ -224,59 +225,35 @@
 
     currentTrack = { key, url, title: title || '語音錄音', subtitle, itemId, publicContext, playlist, playlistIdx, onNotify };
     isLoadingTrack = true;
+    loadingPct = 0;
     updateUI();
 
     const resumeSec = Number.isFinite(startAt) ? startAt : getTrackProgress(key);
     const isExplicitSeek = Number.isFinite(startAt);
 
-    // 1. 優先檢查本機離線快取（0 秒秒播，完全離線可用）
+    // 1. 透過分段並行引擎讀取（已快取直接 0 秒秒播；超過 25MB 自動 6MB 分段下載並存入離線快取，100% 支援關螢幕背景播放！）
     try {
-      const cached = await window.OfflineDB.getFile(url);
-      if (cached && cached.blob) {
-        if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
-        currentBlobUrl = URL.createObjectURL(cached.blob);
-        await tryAttachAndPlay(currentBlobUrl, resumeSec, isExplicitSeek, onNotify);
-        isLoadingTrack = false;
-        updateMediaSession();
-        updateUI();
-        return;
-      }
-    } catch {}
-
-    if (!navigator.onLine) {
-      isLoadingTrack = false;
-      onNotify('目前處於離線狀態，此錄音尚未離線保存', 'warn');
-      stop();
-      return;
-    }
-
-    // 2. 線上直接串流 Google Drive（完全不限 25MB！直接顯示緩衝狀態於卡片與播放條，不彈多餘提示框）
-    const candidates = getDirectStreamCandidates(url);
-    for (const streamUrl of candidates) {
-      try {
-        await tryAttachAndPlay(streamUrl, resumeSec, isExplicitSeek, onNotify);
-        isLoadingTrack = false;
-        updateMediaSession();
-        updateUI();
-        return;
-      } catch {
-        // 嘗試下一個串流備援網址
-      }
-    }
-
-    // 3. 最後備援：25MB 內透過 Apps Script 代理讀取
-    try {
-      const rec = await window.API.fetchFileBlob(url, { publicContext, saveToCache: true });
+      const rec = await window.API.fetchLargeFileChunked(url, {
+        publicContext,
+        saveToCache: true,
+        onProgress: (pct) => {
+          loadingPct = pct;
+          updateUI();
+        }
+      });
+      if (!currentTrack || currentTrack.key !== key) return; // 使用者已切換其他錄音
       if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
       currentBlobUrl = URL.createObjectURL(rec.blob);
       await tryAttachAndPlay(currentBlobUrl, resumeSec, isExplicitSeek, onNotify);
       isLoadingTrack = false;
+      loadingPct = 100;
       updateMediaSession();
       updateUI();
     } catch (err) {
       isLoadingTrack = false;
+      loadingPct = 0;
       console.warn('錄音播放失敗:', err);
-      onNotify('此錄音格式或權限無法直連串流，請點右側「雲端開啟」播放', 'warn', 4000);
+      onNotify('無法載入錄音：' + (err.message || '請點右側「雲端開啟」播放'), 'warn', 4000);
       stop();
     }
   }

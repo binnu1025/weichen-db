@@ -160,10 +160,18 @@ function doPost(e) {
         return handleEnsureItemFolder_(req);
       case 'getFile':
         return handleGetFile_(req);
+      case 'getFileMeta':
+        return handleGetFileMeta_(req);
+      case 'getFileChunk':
+        return handleGetFileChunk_(req);
       case 'getPublicItem':
         return handleGetPublicItem_(req);
       case 'getPublicFile':
         return handleGetPublicFile_(req);
+      case 'getPublicFileMeta':
+        return handleGetPublicFileMeta_(req);
+      case 'getPublicFileChunk':
+        return handleGetPublicFileChunk_(req);
       case 'getWhitelist':
         return handleGetWhitelist_(req);
       case 'addWhitelistEmail':
@@ -975,6 +983,24 @@ function handleGetFile_(req) {
   return readDriveFileAsBase64_(fileId);
 }
 
+function handleGetFileMeta_(req) {
+  const session = requireAuth_(req.token, false);
+  if (!session) return jsonResponse_({ ok: false, error: '未授權或登入已過期', code: 'UNAUTHORIZED' });
+
+  const fileId = extractDriveId_(req.fileId || req.url || '');
+  if (!fileId) return jsonResponse_({ ok: false, error: '無效的 Google Drive 檔案 ID' });
+  return readDriveFileMeta_(fileId);
+}
+
+function handleGetFileChunk_(req) {
+  const session = requireAuth_(req.token, false);
+  if (!session) return jsonResponse_({ ok: false, error: '未授權或登入已過期', code: 'UNAUTHORIZED' });
+
+  const fileId = extractDriveId_(req.fileId || req.url || '');
+  if (!fileId) return jsonResponse_({ ok: false, error: '無效的 Google Drive 檔案 ID' });
+  return readDriveFileChunk_(fileId, Number(req.start || 0), Number(req.end || 0));
+}
+
 /* ============================================================================
  * 單篇免密碼公開分享 API
  * ============================================================================ */
@@ -1028,6 +1054,39 @@ function handleGetPublicFile_(req) {
   return readDriveFileAsBase64_(targetFileId);
 }
 
+function verifyPublicFileAccess_(req) {
+  const id = String(req.id || '').trim();
+  const shareToken = String(req.shareToken || '').trim();
+  const targetFileId = extractDriveId_(req.fileId || req.url || '');
+  if (!id || !shareToken || !targetFileId) return '';
+  const item = findPublicItem_(id, shareToken);
+  if (!item) return '';
+  const allowedIds = [];
+  (item.images || []).forEach(function (u) {
+    const fid = extractDriveId_(u);
+    if (fid) allowedIds.push(fid);
+  });
+  (item.audios || []).forEach(function (u) {
+    const fid = extractDriveId_(u);
+    if (fid) allowedIds.push(fid);
+  });
+  const pdfFid = extractDriveId_(item.pdfUrl || '');
+  if (pdfFid) allowedIds.push(pdfFid);
+  return allowedIds.indexOf(targetFileId) !== -1 ? targetFileId : '';
+}
+
+function handleGetPublicFileMeta_(req) {
+  const fileId = verifyPublicFileAccess_(req);
+  if (!fileId) return jsonResponse_({ ok: false, error: '無權讀取此檔案' });
+  return readDriveFileMeta_(fileId);
+}
+
+function handleGetPublicFileChunk_(req) {
+  const fileId = verifyPublicFileAccess_(req);
+  if (!fileId) return jsonResponse_({ ok: false, error: '無權讀取此檔案' });
+  return readDriveFileChunk_(fileId, Number(req.start || 0), Number(req.end || 0));
+}
+
 function findPublicItem_(id, shareToken) {
   const sheet = getSheet_();
   const lastRow = sheet.getLastRow();
@@ -1050,6 +1109,51 @@ function findPublicItem_(id, shareToken) {
 /* ============================================================================
  * 內部工具函式
  * ============================================================================ */
+
+function readDriveFileMeta_(fileId) {
+  try {
+    const file = DriveApp.getFileById(fileId);
+    return jsonResponse_({
+      ok: true,
+      fileId: fileId,
+      fileName: file.getName(),
+      mimeType: file.getMimeType() || 'audio/mpeg',
+      size: file.getSize()
+    });
+  } catch (err) {
+    return jsonResponse_({ ok: false, error: '無法取得檔案資訊：' + err.message });
+  }
+}
+
+function readDriveFileChunk_(fileId, start, end) {
+  try {
+    const s = Math.max(0, Math.floor(start || 0));
+    const e = Math.max(s, Math.floor(end || (s + 6 * 1024 * 1024 - 1)));
+    const res = UrlFetchApp.fetch(
+      'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId) + '?alt=media',
+      {
+        headers: {
+          Authorization: 'Bearer ' + ScriptApp.getOAuthToken(),
+          Range: 'bytes=' + s + '-' + e
+        },
+        muteHttpExceptions: true
+      }
+    );
+    const code = res.getResponseCode();
+    if (code !== 200 && code !== 206) {
+      return jsonResponse_({ ok: false, error: '分段讀取失敗 (HTTP ' + code + ')' });
+    }
+    const bytes = res.getContent();
+    return jsonResponse_({
+      ok: true,
+      start: s,
+      length: bytes.length,
+      base64: Utilities.base64Encode(bytes)
+    });
+  } catch (err) {
+    return jsonResponse_({ ok: false, error: '分段讀取錯誤：' + err.message });
+  }
+}
 
 function readDriveFileAsBase64_(fileId) {
   try {

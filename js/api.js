@@ -574,6 +574,106 @@
     return { blob, fileName, mimeType: blob.type, size: blob.size };
   }
 
+  // 突破 25MB 限制：透過 Drive API 分段並行下載（支援任意大小錄音並存入離線快取！）
+  async function fetchLargeFileChunked(urlOrId, options = {}) {
+    const { publicContext = null, onProgress = null, saveToCache = true } = options;
+
+    // 1. 先查本機離線快取
+    const cached = await window.OfflineDB.getFile(urlOrId);
+    if (cached && cached.blob) {
+      if (typeof onProgress === 'function') onProgress(100);
+      return cached;
+    }
+
+    if (!navigator.onLine) {
+      throw new Error('目前處於離線狀態，此錄音尚未下載到本機');
+    }
+
+    const driveId = extractDriveId(urlOrId);
+    if (!driveId || isDemoMode()) {
+      return await fetchFileBlob(urlOrId, { publicContext, saveToCache });
+    }
+
+    const session = getSession();
+    if (!publicContext && !session) throw new Error('尚未登入');
+
+    // 取得檔案總大小與類型
+    const meta = await postGAS(
+      publicContext
+        ? { action: 'getPublicFileMeta', id: publicContext.id, shareToken: publicContext.shareToken, fileId: driveId }
+        : { action: 'getFileMeta', token: session.token, fileId: driveId }
+    );
+
+    const totalSize = Number(meta.size || 0);
+    if (!totalSize) throw new Error('無法讀取檔案大小');
+
+    // 15MB 以內一次抓完最快
+    if (totalSize <= 15 * 1024 * 1024) {
+      if (typeof onProgress === 'function') onProgress(30);
+      const rec = await fetchFileBlob(urlOrId, { publicContext, saveToCache });
+      if (typeof onProgress === 'function') onProgress(100);
+      return rec;
+    }
+
+    // 超過 15MB：切成每段 6MB，3 條並發高速下載（完全不受 25MB 限制！）
+    const CHUNK_SIZE = 6 * 1024 * 1024;
+    const chunksSpec = [];
+    for (let start = 0; start < totalSize; start += CHUNK_SIZE) {
+      const end = Math.min(totalSize - 1, start + CHUNK_SIZE - 1);
+      chunksSpec.push({ idx: chunksSpec.length, start, end });
+    }
+
+    const results = new Array(chunksSpec.length);
+    let completed = 0;
+    let cursor = 0;
+
+    const worker = async () => {
+      while (cursor < chunksSpec.length) {
+        const job = chunksSpec[cursor++];
+        const res = await postGAS(
+          publicContext
+            ? {
+                action: 'getPublicFileChunk',
+                id: publicContext.id,
+                shareToken: publicContext.shareToken,
+                fileId: driveId,
+                start: job.start,
+                end: job.end
+              }
+            : {
+                action: 'getFileChunk',
+                token: session.token,
+                fileId: driveId,
+                start: job.start,
+                end: job.end
+              }
+        );
+        const binStr = atob(res.base64);
+        const bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+        results[job.idx] = bytes;
+        completed++;
+        if (typeof onProgress === 'function') {
+          onProgress(Math.min(99, Math.round((completed / chunksSpec.length) * 100)));
+        }
+      }
+    };
+
+    const concurrency = Math.min(3, chunksSpec.length);
+    await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+    const blob = new Blob(results, { type: meta.mimeType || 'audio/mpeg' });
+    if (saveToCache) {
+      try {
+        await window.OfflineDB.saveFile(urlOrId, blob, meta.fileName, meta.mimeType);
+      } catch (e) {
+        console.warn('大檔寫入離線快取略過（空間不足）:', e);
+      }
+    }
+    if (typeof onProgress === 'function') onProgress(100);
+    return { blob, fileName: meta.fileName, mimeType: meta.mimeType, size: blob.size };
+  }
+
   // ===== 單篇免密碼公開分享讀取 =====
 
   async function getPublicItem(id, shareToken) {
@@ -609,6 +709,7 @@
     ensureItemFolder,
     uploadFile,
     fetchFileBlob,
+    fetchLargeFileChunked,
     getPublicItem
   };
 })();
