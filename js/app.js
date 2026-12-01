@@ -1,33 +1,47 @@
 /**
- * 緯宸資料庫 - 主應用程式控制器 (app.js)
+ * 緯宸資料庫 - 主應用程式控制器 (3+1 精品健康生活圖文牆 × 三層樹狀分類 × 手機極致編輯)
  */
 (function () {
+  // 統一精緻線條 SVG 圖示庫
+  const ICONS = {
+    chevron: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><polyline points="9 18 15 12 9 6"/></svg>',
+    share: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>',
+    link: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
+    heart: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>',
+    download: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+    check: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><polyline points="20 6 9 17 4 12"/></svg>',
+    edit: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>',
+    image: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
+    file: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>',
+    video: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><polygon points="5 3 19 12 5 21 5 3"/></svg>',
+    star: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
+  };
+
   const state = {
     session: null,
     items: [],
     favorites: new Set(),
     cachedFileKeys: new Set(),
-    objectUrlMap: new Map(), // normalizedFileKey -> objectURL
+    objectUrlMap: new Map(),
 
-    // 視圖與篩選狀態
-    viewMode: 'products', // 'products' | 'all'
-    selectedProduct: '',  // 點進某個產品時有值
-    productSubTab: '',    // 產品專區內的內容性質分頁
+    // 樹狀導覽與篩選狀態
+    quickMode: 'all',          // 'all' | 'featured' | 'favorites' | 'offline' | ''
+    selectedCategory: '',      // '' = 全部大類
+    selectedProduct: '',       // '' = 全部子產品/主題
+    selectedContentType: '',   // '' = 全部內容性質
+    expandedCategories: new Set(),
     searchQuery: '',
-    selectedCategory: '全部',
-    selectedContentType: '',
-    onlyFeatured: false,
-    onlyFavorites: false,
-    onlyOffline: false,
 
-    // 編輯中的圖片清單
     editingImages: [],
     isBatchDownloading: false
   };
 
   const $ = (id) => document.getElementById(id);
 
-  // ===== 初始化入口 =====
+  // ===== 初始化 =====
   document.addEventListener('DOMContentLoaded', async () => {
     registerServiceWorker();
     applySiteBranding();
@@ -35,7 +49,6 @@
     bindGlobalEvents();
     updateNetworkStatus();
 
-    // 檢查是否為「單篇免密碼分享連結」 (?share=ID&k=TOKEN)
     const params = new URLSearchParams(window.location.search);
     const shareId = params.get('share');
     const shareKey = params.get('k');
@@ -44,7 +57,6 @@
       return;
     }
 
-    // 檢查本機已保存的登入狀態（本人 Gmail 登入後免重登，離線也能直接進）
     const savedSession = window.API.getSession();
     if (savedSession) {
       state.session = savedSession;
@@ -72,7 +84,6 @@
     if ($('public-site-name')) $('public-site-name').textContent = name;
   }
 
-  // ===== Toast 通知 =====
   function showToast(message, type = 'info', duration = 3200) {
     const container = $('toast-container');
     if (!container) return;
@@ -99,7 +110,6 @@
     }
   }
 
-  // ===== 工具函式 =====
   function escapeHtml(str) {
     return String(str || '')
       .replace(/&/g, '&amp;')
@@ -113,8 +123,7 @@
     const q = (query || '').trim();
     if (!q) return safe;
     const escapedQ = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re = new RegExp(`(${escapedQ})`, 'gi');
-    return safe.replace(re, '<mark>$1</mark>');
+    return safe.replace(new RegExp(`(${escapedQ})`, 'gi'), '<mark>$1</mark>');
   }
 
   function formatBytes(bytes) {
@@ -133,10 +142,14 @@
     }
   }
 
+  function isAdmin() {
+    return Boolean(state.session && state.session.role === 'admin');
+  }
+
   function isItemCachedOffline(item) {
     const mediaUrls = [...(item.images || [])];
     if (item.pdfUrl) mediaUrls.push(item.pdfUrl);
-    if (mediaUrls.length === 0) return true; // 純文字或影片連結，文字本身已離線
+    if (mediaUrls.length === 0) return true;
     return mediaUrls.every((u) => state.cachedFileKeys.has(window.OfflineDB.normalizeFileKey(u)));
   }
 
@@ -178,19 +191,18 @@
 
     if (demo) {
       $('google-signin-container').innerHTML = '';
-      $('guest-password-input').placeholder = '示範模式：輸入任意字元（如 amway888）';
+      $('guest-password-input').placeholder = '示範模式：輸入任意密碼（如 amway888）';
       return;
     }
-
     initGoogleSignInButton();
   }
 
   function initGoogleSignInButton() {
     const container = $('google-signin-container');
-    const clientId = (window.APP_CONFIG && window.APP_CONFIG.GOOGLE_CLIENT_ID || '').trim();
+    const clientId = ((window.APP_CONFIG && window.APP_CONFIG.GOOGLE_CLIENT_ID) || '').trim();
     if (!clientId) {
       container.innerHTML =
-        '<div class="auth-error">尚未於 <code>config.js</code> 填入 GOOGLE_CLIENT_ID，請先照教學完成設定。</div>';
+        '<div class="auth-error">尚未於 <code>config.js</code> 填入 GOOGLE_CLIENT_ID。</div>';
       return;
     }
 
@@ -203,7 +215,7 @@
             try {
               showToast('正在驗證 Google 帳號...', 'info');
               state.session = await window.API.loginWithGoogle(response.credential);
-              showToast(`歡迎回來，${state.session.name}！`, 'success');
+              showToast(`歡迎回來，${state.session.name}`, 'success');
               await enterMainApp();
             } catch (err) {
               showAuthError(err.message || 'Google 登入失敗');
@@ -212,7 +224,7 @@
         });
         container.innerHTML = '';
         window.google.accounts.id.renderButton(container, {
-          theme: 'filled_blue',
+          theme: 'outline',
           size: 'large',
           shape: 'pill',
           text: 'signin_with',
@@ -221,7 +233,7 @@
       } else if (retries > 0) {
         setTimeout(() => tryRender(retries - 1), 300);
       } else {
-        container.innerHTML = '<p class="auth-hint">離線狀態無法載入 Google 登入按鈕，請連網後登入一次即可永久記住。</p>';
+        container.innerHTML = '<p class="auth-hint">離線狀態無法載入 Google 登入按鈕，連網登入一次後即永久記住。</p>';
       }
     };
     tryRender();
@@ -244,24 +256,27 @@
     $('public-share-view').classList.add('hidden');
     $('main-view').classList.remove('hidden');
 
-    const isAdmin = state.session && state.session.role === 'admin';
-    $('btn-add-item').classList.toggle('hidden', !isAdmin);
+    const admin = isAdmin();
+    $('btn-add-item').classList.toggle('hidden', !admin);
+    $('fab-add-item').classList.toggle('hidden', !admin);
+    $('btn-empty-add').classList.toggle('hidden', !admin);
     $('main-demo-bar').classList.toggle('hidden', !window.API.isDemoMode());
 
-    // 載入我的最愛 & 本機離線快取清單
     const favs = (await window.OfflineDB.getMeta('favorites', [])) || [];
     state.favorites = new Set(favs);
     await refreshCachedKeys();
 
-    // 先立刻從 IndexedDB 載入上次的資料（0 秒秒開，離線可用）
     state.items = await window.OfflineDB.getAllItems();
     const lastSync = await window.OfflineDB.getMeta('lastSync');
     $('sync-time-label').textContent = lastSync ? `同步於 ${formatSyncTime(lastSync)}` : '本機快取';
 
-    populateContentTypeSelects();
+    // 預設展開有資料的大分類
+    state.items.forEach((it) => {
+      if (it.category) state.expandedCategories.add(it.category);
+    });
+
     renderAll();
 
-    // 若在線上，背景自動同步最新 Google Sheet 資料
     if (navigator.onLine) {
       await syncFromCloud(state.items.length === 0);
     }
@@ -279,9 +294,12 @@
       const res = await window.API.syncItems();
       state.items = res.items || [];
       $('sync-time-label').textContent = `同步於 ${formatSyncTime(res.serverTime)}`;
+      state.items.forEach((it) => {
+        if (it.category) state.expandedCategories.add(it.category);
+      });
       await refreshCachedKeys();
       renderAll();
-      if (showLoadingToast) showToast(`已同步最新資料（共 ${state.items.length} 筆）`, 'success');
+      if (showLoadingToast) showToast(`已同步最新資料（共 ${state.items.length} 篇）`, 'success');
     } catch (err) {
       if (err.code === 'UNAUTHORIZED') {
         window.API.clearSession();
@@ -289,45 +307,52 @@
         showAuthView();
         return;
       }
-      showToast('同步失敗：' + (err.message || '請檢查網路或 API 設定'), 'error');
+      showToast('同步失敗：' + (err.message || '請檢查網路'), 'error');
     } finally {
       syncBtn.disabled = false;
     }
   }
 
-  function populateContentTypeSelects() {
-    const types = (window.APP_CONFIG && window.APP_CONFIG.CONTENT_TYPES) || [
-      '見證案例', '故事分享', '產品資料', '圖片DM', '影片連結', '常用表單'
-    ];
-    const filterSel = $('filter-content-type');
-    filterSel.innerHTML = '<option value="">全部性質</option>' +
-      types.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
+  // ===== 3. 動態建構三層樹狀結構 =====
+  function buildCategoryTree() {
+    const defaultCats = (window.APP_CONFIG && window.APP_CONFIG.DEFAULT_CATEGORIES) || [];
+    const treeMap = new Map();
 
-    const editSel = $('edit-content-type');
-    editSel.innerHTML = types.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
+    defaultCats.forEach((cat) => {
+      treeMap.set(cat, { name: cat, count: 0, products: new Map() });
+    });
+
+    for (const item of state.items) {
+      const cat = (item.category || '').trim() || '其他分類';
+      if (!treeMap.has(cat)) {
+        treeMap.set(cat, { name: cat, count: 0, products: new Map() });
+      }
+      const node = treeMap.get(cat);
+      node.count++;
+
+      const prod = (item.product || '').trim();
+      if (prod) {
+        node.products.set(prod, (node.products.get(prod) || 0) + 1);
+      }
+    }
+
+    return Array.from(treeMap.values());
   }
 
-  // ===== 3. 篩選與渲染 =====
-  function getFilteredItems(ignoreProductSubTab = false) {
+  function getFilteredItems() {
     const q = state.searchQuery.trim().toLowerCase();
     return state.items
       .filter((item) => {
-        if (state.selectedCategory !== '全部' && item.category !== state.selectedCategory) return false;
-        if (state.selectedContentType && item.contentType !== state.selectedContentType) return false;
-        if (state.onlyFeatured && !item.featured) return false;
-        if (state.onlyFavorites && !state.favorites.has(item.id)) return false;
-        if (state.onlyOffline && !isItemCachedOffline(item)) return false;
+        if (state.quickMode === 'featured' && !item.featured) return false;
+        if (state.quickMode === 'favorites' && !state.favorites.has(item.id)) return false;
+        if (state.quickMode === 'offline' && !isItemCachedOffline(item)) return false;
 
-        if (state.selectedProduct) {
-          const pName = item.product || '未分類產品';
-          if (pName !== state.selectedProduct) return false;
-          if (!ignoreProductSubTab && state.productSubTab && item.contentType !== state.productSubTab) {
-            return false;
-          }
-        }
+        if (state.selectedCategory && (item.category || '其他分類') !== state.selectedCategory) return false;
+        if (state.selectedProduct && (item.product || '') !== state.selectedProduct) return false;
+        if (state.selectedContentType && (item.contentType || '') !== state.selectedContentType) return false;
 
         if (q) {
-          const haystack = [
+          const hay = [
             item.title,
             item.product,
             item.category,
@@ -337,7 +362,7 @@
           ]
             .join(' ')
             .toLowerCase();
-          if (!haystack.includes(q)) return false;
+          if (!hay.includes(q)) return false;
         }
         return true;
       })
@@ -348,167 +373,209 @@
   }
 
   function renderAll() {
-    renderCategoryPills();
-
-    // 若正在搜尋或啟用特定篩選，直接顯示資料卡片方便快速找到結果
-    const isSearching = Boolean(state.searchQuery.trim());
-    const showProductOverview =
-      state.viewMode === 'products' && !state.selectedProduct && !isSearching;
-
-    $('product-banner').classList.toggle('hidden', !state.selectedProduct);
-
-    if (showProductOverview) {
-      renderProductsGrid();
-    } else {
-      if (state.selectedProduct) renderProductBanner();
-      renderItemsGrid();
-    }
+    renderTreeSidebar();
+    renderMobileCategoryPills();
+    renderBreadcrumb();
+    renderContentTypePills();
+    renderStoryWall();
   }
 
-  function renderCategoryPills() {
-    const defaultCats = (window.APP_CONFIG && window.APP_CONFIG.DEFAULT_CATEGORIES) || [];
-    const itemCats = state.items.map((it) => it.category).filter(Boolean);
-    const allCats = ['全部', ...Array.from(new Set([...defaultCats, ...itemCats]))];
+  function renderTreeSidebar() {
+    // 快捷計數
+    $('count-quick-all').textContent = state.items.length;
+    $('count-quick-featured').textContent = state.items.filter((i) => i.featured).length;
+    $('count-quick-favorites').textContent = state.items.filter((i) => state.favorites.has(i.id)).length;
+    $('count-quick-offline').textContent = state.items.filter((i) => isItemCachedOffline(i)).length;
 
-    $('category-pills').innerHTML = allCats
-      .map(
-        (cat) => `
-        <button class="pill ${state.selectedCategory === cat ? 'active' : ''}" data-cat="${escapeHtml(cat)}" type="button">
-          ${escapeHtml(cat)}
-        </button>`
-      )
+    document.querySelectorAll('.tree-quick-btn').forEach((btn) => {
+      const isAct = !state.selectedCategory && !state.selectedProduct && state.quickMode === btn.dataset.quick;
+      btn.classList.toggle('active', isAct);
+    });
+
+    const tree = buildCategoryTree();
+    const nav = $('tree-nav-container');
+
+    nav.innerHTML = tree
+      .map((cat) => {
+        const products = Array.from(cat.products.entries()).sort((a, b) => b[1] - a[1]);
+        const isExpanded = state.expandedCategories.has(cat.name) || state.selectedCategory === cat.name;
+        const isCatActive = state.selectedCategory === cat.name && !state.selectedProduct;
+
+        return `
+        <div class="tree-group ${isExpanded ? 'expanded' : ''}" data-tree-cat="${escapeHtml(cat.name)}">
+          <div class="tree-parent-row ${isCatActive ? 'active' : ''}">
+            <button type="button" class="tree-chevron-btn" data-toggle-cat="${escapeHtml(cat.name)}" aria-label="展開或收合">
+              ${products.length > 0 ? ICONS.chevron : ''}
+            </button>
+            <button type="button" class="tree-parent-btn" data-select-cat="${escapeHtml(cat.name)}">
+              <span class="tree-label-ellipsis">${escapeHtml(cat.name)}</span>
+              <span class="tree-count">${cat.count}</span>
+            </button>
+          </div>
+          ${
+            products.length > 0
+              ? `<div class="tree-children">
+                   ${products
+                     .map(([pName, pCount]) => {
+                       const isProdActive =
+                         state.selectedCategory === cat.name && state.selectedProduct === pName;
+                       return `
+                       <button type="button" class="tree-child-btn ${isProdActive ? 'active' : ''}"
+                         data-select-cat="${escapeHtml(cat.name)}" data-select-prod="${escapeHtml(pName)}">
+                         <span class="tree-label-ellipsis">${escapeHtml(pName)}</span>
+                         <span class="tree-count">${pCount}</span>
+                       </button>`;
+                     })
+                     .join('')}
+                 </div>`
+              : ''
+          }
+        </div>`;
+      })
       .join('');
 
-    $('category-pills').querySelectorAll('.pill').forEach((btn) => {
+    nav.querySelectorAll('[data-toggle-cat]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const cat = btn.dataset.toggleCat;
+        if (state.expandedCategories.has(cat)) state.expandedCategories.delete(cat);
+        else state.expandedCategories.add(cat);
+        renderTreeSidebar();
+      });
+    });
+
+    nav.querySelectorAll('.tree-parent-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        state.selectedCategory = btn.dataset.cat;
+        const cat = btn.dataset.selectCat;
+        state.quickMode = '';
+        state.selectedCategory = cat;
         state.selectedProduct = '';
-        state.productSubTab = '';
+        state.expandedCategories.add(cat);
+        closeTreeDrawer();
+        renderAll();
+      });
+    });
+
+    nav.querySelectorAll('.tree-child-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.quickMode = '';
+        state.selectedCategory = btn.dataset.selectCat;
+        state.selectedProduct = btn.dataset.selectProd;
+        state.expandedCategories.add(state.selectedCategory);
+        closeTreeDrawer();
         renderAll();
       });
     });
   }
 
-  function renderProductsGrid() {
-    const filtered = getFilteredItems(true);
-    $('result-count').textContent = `${filtered.length} 筆資料`;
-
-    const grid = $('products-grid');
-    const itemsGrid = $('items-grid');
-    const empty = $('empty-state');
-
-    itemsGrid.classList.add('hidden');
-    if (filtered.length === 0) {
-      grid.classList.add('hidden');
-      empty.classList.remove('hidden');
-      return;
-    }
-
-    empty.classList.add('hidden');
-    grid.classList.remove('hidden');
-
-    // 依產品名稱分組
-    const map = new Map();
-    for (const it of filtered) {
-      const pName = (it.product || '').trim() || '其他綜合資料';
-      if (!map.has(pName)) {
-        map.set(pName, {
-          name: pName,
-          category: it.category || '',
-          items: [],
-          photoCount: 0,
-          pdfCount: 0,
-          videoCount: 0,
-          storyCount: 0,
-          coverUrl: ''
-        });
-      }
-      const g = map.get(pName);
-      g.items.push(it);
-      g.photoCount += (it.images || []).length;
-      if (it.pdfUrl) g.pdfCount++;
-      if (it.videoUrl) g.videoCount++;
-      if (it.contentType === '見證案例' || it.contentType === '故事分享') g.storyCount++;
-      if (!g.coverUrl && it.images && it.images.length > 0) g.coverUrl = it.images[0];
-    }
-
-    const groups = Array.from(map.values()).sort((a, b) => b.items.length - a.items.length);
-
-    grid.innerHTML = groups
-      .map(
-        (g) => `
-      <article class="product-card" data-product="${escapeHtml(g.name)}">
-        <div class="product-card-cover" data-lazy-cover="${escapeHtml(g.coverUrl)}">
-          <div class="product-card-placeholder">📦</div>
-          <div class="cover-badges-top">
-            <span class="badge badge-dark">${escapeHtml(g.category)}</span>
-            <span class="badge badge-navy">${g.items.length} 筆資料</span>
-          </div>
-        </div>
-        <div class="product-card-body">
-          <h3 class="product-card-title">${escapeHtml(g.name)}</h3>
-          <div class="product-card-stats">
-            ${g.storyCount ? `<span class="stat-chip">💬 ${g.storyCount} 篇案例故事</span>` : ''}
-            ${g.photoCount ? `<span class="stat-chip">📷 ${g.photoCount} 張圖</span>` : ''}
-            ${g.pdfCount ? `<span class="stat-chip">📄 ${g.pdfCount} 份 PDF</span>` : ''}
-            ${g.videoCount ? `<span class="stat-chip">🎬 ${g.videoCount} 部影片</span>` : ''}
-          </div>
-        </div>
-      </article>`
-      )
-      .join('');
-
-    grid.querySelectorAll('.product-card').forEach((card) => {
-      card.addEventListener('click', () => {
-        state.selectedProduct = card.dataset.product;
-        state.productSubTab = '';
-        renderAll();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      });
-    });
-
-    hydrateLazyCovers(grid);
-  }
-
-  function renderProductBanner() {
-    const allInProduct = getFilteredItems(true);
-    $('product-banner-title').textContent = state.selectedProduct;
-    $('product-banner-meta').textContent = `共 ${allInProduct.length} 筆相關資料・可點下方性質快速篩選`;
-
-    const types = Array.from(new Set(allInProduct.map((it) => it.contentType).filter(Boolean)));
-    const tabs = [{ label: `全部 (${allInProduct.length})`, value: '' }].concat(
-      types.map((t) => ({
-        label: `${t} (${allInProduct.filter((i) => i.contentType === t).length})`,
-        value: t
-      }))
+  function renderMobileCategoryPills() {
+    const tree = buildCategoryTree();
+    const wrap = $('mobile-cat-pills');
+    const items = [{ name: '全部', value: '' }].concat(
+      tree.map((c) => ({ name: c.name, value: c.name }))
     );
 
-    $('product-subtabs').innerHTML = tabs
+    wrap.innerHTML = items
       .map(
-        (tab) => `
-      <button class="pill ${state.productSubTab === tab.value ? 'active' : ''}" data-subtab="${escapeHtml(tab.value)}" type="button">
-        ${escapeHtml(tab.label)}
+        (c) => `
+      <button type="button" class="pill ${state.selectedCategory === c.value ? 'active' : ''}" data-mcat="${escapeHtml(c.value)}">
+        ${escapeHtml(c.name)}
       </button>`
       )
       .join('');
 
-    $('product-subtabs').querySelectorAll('.pill').forEach((btn) => {
+    wrap.querySelectorAll('.pill').forEach((btn) => {
       btn.addEventListener('click', () => {
-        state.productSubTab = btn.dataset.subtab;
+        const val = btn.dataset.mcat;
+        if (!val) {
+          state.quickMode = 'all';
+          state.selectedCategory = '';
+          state.selectedProduct = '';
+        } else {
+          state.quickMode = '';
+          state.selectedCategory = val;
+          state.selectedProduct = '';
+          state.expandedCategories.add(val);
+        }
         renderAll();
       });
     });
   }
 
-  function renderItemsGrid() {
-    const filtered = getFilteredItems(false);
-    $('result-count').textContent = `${filtered.length} 筆資料`;
+  function renderBreadcrumb() {
+    const el = $('breadcrumb-path');
+    const parts = [];
 
-    $('products-grid').classList.add('hidden');
+    if (!state.selectedCategory && !state.selectedProduct) {
+      const quickLabels = {
+        all: '全部精選內容',
+        featured: '精選必看',
+        favorites: '我的最愛',
+        offline: '已離線保存'
+      };
+      parts.push(`<span class="crumb-current">${quickLabels[state.quickMode] || '全部精選內容'}</span>`);
+    } else {
+      parts.push('<button type="button" class="crumb-btn" data-crumb="root">全部</button>');
+      parts.push('<span class="crumb-sep">/</span>');
+      if (state.selectedProduct) {
+        parts.push(
+          `<button type="button" class="crumb-btn" data-crumb="cat">${escapeHtml(state.selectedCategory)}</button>`
+        );
+        parts.push('<span class="crumb-sep">/</span>');
+        parts.push(`<span class="crumb-current">${escapeHtml(state.selectedProduct)}</span>`);
+      } else {
+        parts.push(`<span class="crumb-current">${escapeHtml(state.selectedCategory)}</span>`);
+      }
+    }
+
+    el.innerHTML = parts.join('');
+    el.querySelector('[data-crumb="root"]')?.addEventListener('click', () => {
+      state.quickMode = 'all';
+      state.selectedCategory = '';
+      state.selectedProduct = '';
+      renderAll();
+    });
+    el.querySelector('[data-crumb="cat"]')?.addEventListener('click', () => {
+      state.selectedProduct = '';
+      renderAll();
+    });
+  }
+
+  function renderContentTypePills() {
+    const defaultTypes = (window.APP_CONFIG && window.APP_CONFIG.CONTENT_TYPES) || [];
+    const usedTypes = state.items.map((i) => i.contentType).filter(Boolean);
+    const allTypes = Array.from(new Set([...defaultTypes, ...usedTypes]));
+
+    const wrap = $('content-type-pills');
+    wrap.innerHTML =
+      `<button type="button" class="pill pill-gold ${!state.selectedContentType ? 'active' : ''}" data-ctype="">全部性質</button>` +
+      allTypes
+        .map(
+          (t) => `
+        <button type="button" class="pill pill-gold ${state.selectedContentType === t ? 'active' : ''}" data-ctype="${escapeHtml(t)}">
+          ${escapeHtml(t)}
+        </button>`
+        )
+        .join('');
+
+    wrap.querySelectorAll('.pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.selectedContentType = btn.dataset.ctype;
+        renderAll();
+      });
+    });
+  }
+
+  // ===== 4. 渲染 3+1 精品社群圖文牆 =====
+  function renderStoryWall() {
+    const filtered = getFilteredItems();
+    $('result-count').textContent = `${filtered.length} 篇`;
+
     const grid = $('items-grid');
     const empty = $('empty-state');
 
     if (filtered.length === 0) {
+      grid.innerHTML = '';
       grid.classList.add('hidden');
       empty.classList.remove('hidden');
       return;
@@ -518,82 +585,97 @@
     grid.classList.remove('hidden');
 
     const q = state.searchQuery.trim();
+    const admin = isAdmin();
+
     grid.innerHTML = filtered
-      .map((item) => {
+      .map((item, idx) => {
         const imgCount = (item.images || []).length;
         const coverUrl = imgCount > 0 ? item.images[0] : '';
         const cached = isItemCachedOffline(item);
         const isFav = state.favorites.has(item.id);
         const hasMedia = imgCount > 0 || Boolean(item.pdfUrl);
 
-        let emptyIco = '📝';
-        let emptyLabel = '文字故事與筆記';
-        if (item.pdfUrl) { emptyIco = '📄'; emptyLabel = 'PDF 檔案文件'; }
-        else if (item.videoUrl) { emptyIco = '🎬'; emptyLabel = '影音分享連結'; }
+        // 無照片時呈現精品雜誌金句封面
+        const isWarmTone =
+          (item.category || '').includes('故事') ||
+          (item.contentType || '').includes('故事') ||
+          idx % 2 === 1;
+        const quoteExcerpt =
+          (item.summary || '').replace(/\s+/g, ' ').trim() || item.title;
+
+        const coverPlaceholderHtml = `
+          <div class="editorial-quote-cover ${isWarmTone ? 'warm' : ''}">
+            <div class="editorial-quote-mark">“</div>
+            <div class="editorial-quote-excerpt">${escapeHtml(quoteExcerpt)}</div>
+            <div class="editorial-quote-foot">${escapeHtml(item.product || item.category || '緯宸資料庫')}</div>
+          </div>`;
 
         return `
-        <article class="item-card" data-id="${escapeHtml(item.id)}">
-          <div class="item-cover" data-lazy-cover="${escapeHtml(coverUrl)}" data-action="open">
-            <div class="item-cover-empty">
-              <span class="big-ico">${emptyIco}</span>
-              <span>${emptyLabel}</span>
-            </div>
-            <div class="cover-badges-top">
+        <article class="story-card" data-id="${escapeHtml(item.id)}">
+          <div class="story-cover" data-lazy-cover="${escapeHtml(coverUrl)}" data-action="open">
+            ${coverPlaceholderHtml}
+            <div class="cover-overlay-top">
               <div>
-                ${item.featured ? '<span class="badge badge-amber">⭐ 精選</span>' : ''}
+                ${item.featured ? `<span class="badge badge-gold">${ICONS.star} 精選</span>` : ''}
               </div>
               <div>
-                ${cached && hasMedia ? '<span class="badge badge-green">✓ 已離線</span>' : ''}
+                ${cached && hasMedia ? `<span class="badge badge-offline">${ICONS.check} 可離線</span>` : ''}
               </div>
             </div>
-            <div class="cover-badges-bottom">
-              ${imgCount > 0 ? `<span class="badge badge-dark">📷 ${imgCount} 張</span>` : ''}
-              ${item.pdfUrl ? '<span class="badge badge-dark">📄 PDF</span>' : ''}
-              ${item.videoUrl ? '<span class="badge badge-dark">🎬 影片</span>' : ''}
+            <div class="cover-overlay-bottom">
+              ${imgCount > 0 ? `<span class="badge badge-glass">${ICONS.image} ${imgCount}</span>` : ''}
+              ${item.pdfUrl ? `<span class="badge badge-glass">${ICONS.file} PDF</span>` : ''}
+              ${item.videoUrl ? `<span class="badge badge-glass">${ICONS.video} 影片</span>` : ''}
             </div>
           </div>
 
-          <div class="item-body" data-action="open">
-            <div class="item-meta-row">
-              ${item.product ? `<span class="badge badge-navy">${highlightText(item.product, q)}</span>` : ''}
-              <span class="badge badge-teal">${escapeHtml(item.contentType || '資料')}</span>
-              <span class="badge badge-gray">${escapeHtml(item.category || '')}</span>
+          <div class="story-body" data-action="open">
+            <div class="story-kicker">
+              ${item.product ? `<span class="badge badge-forest">${highlightText(item.product, q)}</span>` : ''}
+              <span class="badge badge-sage">${escapeHtml(item.contentType || '分享')}</span>
             </div>
-            <h3 class="item-title">${highlightText(item.title, q)}</h3>
-            ${item.summary ? `<p class="item-summary">${highlightText(item.summary, q)}</p>` : ''}
+            <h3 class="story-title">${highlightText(item.title, q)}</h3>
+            ${item.summary ? `<p class="story-excerpt">${highlightText(item.summary, q)}</p>` : ''}
             ${
               (item.tags || []).length > 0
-                ? `<div class="item-tags">${item.tags
-                    .slice(0, 5)
+                ? `<div class="story-tags">${item.tags
+                    .slice(0, 4)
                     .map((t) => `<span class="tag">#${highlightText(t, q)}</span>`)
                     .join('')}</div>`
                 : ''
             }
           </div>
 
-          <div class="item-actions">
-            <div class="item-actions-left">
-              <button class="btn btn-line btn-xs" data-action="share-line" type="button">💬 分享到 LINE</button>
+          <div class="story-actions">
+            <div class="actions-left">
+              <button class="btn btn-line btn-xs" data-action="share-line" type="button">
+                ${ICONS.share}<span>分享 LINE</span>
+              </button>
               ${
                 item.allowShare
-                  ? '<button class="btn btn-line-outline btn-xs" data-action="share-link" type="button" title="分享單篇免密碼連結">🔗 連結</button>'
+                  ? `<button class="btn btn-line-outline btn-xs" data-action="share-link" type="button" title="分享單篇免密碼連結">${ICONS.link}<span>連結</span></button>`
                   : ''
               }
             </div>
-            <div class="item-actions-right">
+            <div class="actions-right">
               ${
-                hasMedia
-                  ? `<button class="btn btn-outline btn-xs" data-action="cache-item" type="button" title="${cached ? '已離線保存' : '下載離線看'}">${cached ? '✅' : '📥'}</button>`
+                admin
+                  ? `<button class="mini-ico-btn" data-action="edit" type="button" title="快速編輯">${ICONS.edit}</button>`
                   : ''
               }
-              <button class="btn btn-outline btn-xs" data-action="fav" type="button" title="加入我的最愛">${isFav ? '❤️' : '🤍'}</button>
+              ${
+                hasMedia
+                  ? `<button class="mini-ico-btn ${cached ? 'active-cached' : ''}" data-action="cache-item" type="button" title="${cached ? '已離線保存' : '下載離線看'}">${cached ? ICONS.check : ICONS.download}</button>`
+                  : ''
+              }
+              <button class="mini-ico-btn ${isFav ? 'active-fav' : ''}" data-action="fav" type="button" title="我的最愛">${ICONS.heart}</button>
             </div>
           </div>
         </article>`;
       })
       .join('');
 
-    grid.querySelectorAll('.item-card').forEach((card) => {
+    grid.querySelectorAll('.story-card').forEach((card) => {
       const item = state.items.find((i) => i.id === card.dataset.id);
       if (!item) return;
 
@@ -607,6 +689,10 @@
       card.querySelector('[data-action="share-link"]')?.addEventListener('click', (e) => {
         e.stopPropagation();
         window.ShareHelper.sharePublicLinkToLine(item, showToast);
+      });
+      card.querySelector('[data-action="edit"]')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openEditorModal(item);
       });
       card.querySelector('[data-action="cache-item"]')?.addEventListener('click', async (e) => {
         e.stopPropagation();
@@ -628,12 +714,9 @@
     for (const node of nodes) {
       const url = node.dataset.lazyCover;
       if (!url) continue;
-
       const key = window.OfflineDB.normalizeFileKey(url);
-      // 若已在快取中或目前在線上，載入封面縮圖
-      if (!state.cachedFileKeys.has(key) && !navigator.onLine && !url.startsWith('demo://')) {
-        continue;
-      }
+      if (!state.cachedFileKeys.has(key) && !navigator.onLine && !url.startsWith('demo://')) continue;
+
       resolveMediaObjectUrl(url)
         .then((objUrl) => {
           if (!objUrl || !node.isConnected) return;
@@ -641,8 +724,8 @@
           img.src = objUrl;
           img.alt = '';
           img.loading = 'lazy';
-          const placeholder = node.querySelector('.item-cover-empty, .product-card-placeholder');
-          if (placeholder) placeholder.replaceWith(img);
+          const quote = node.querySelector('.editorial-quote-cover');
+          if (quote) quote.replaceWith(img);
         })
         .catch(() => {});
     }
@@ -654,171 +737,154 @@
       showToast('已從我的最愛移除', 'info', 1800);
     } else {
       state.favorites.add(id);
-      showToast('已加入我的最愛 ❤️', 'success', 1800);
+      showToast('已加入我的最愛', 'success', 1800);
     }
     await window.OfflineDB.setMeta('favorites', Array.from(state.favorites));
   }
 
-  // ===== 4. 離線下載（單筆 & 批次）=====
+  // ===== 5. 離線下載 =====
   async function cacheSingleItem(item) {
     const urls = [...(item.images || [])];
     if (item.pdfUrl) urls.push(item.pdfUrl);
     if (urls.length === 0) {
-      showToast('此資料的文字內容已自動支援離線查詢', 'info');
+      showToast('文字內容已自動支援離線查詢', 'info');
       return;
     }
 
-    showToast(`正在下載「${item.title}」的 ${urls.length} 個檔案供離線觀看...`, 'info', 2500);
-    let okCount = 0;
+    showToast(`正在下載「${item.title}」的 ${urls.length} 個檔案...`, 'info', 2200);
+    let ok = 0;
     for (const u of urls) {
       try {
         await window.API.fetchFileBlob(u);
-        okCount++;
-      } catch (err) {
-        console.warn('離線下載失敗:', u, err);
-      }
+        ok++;
+      } catch {}
     }
     await refreshCachedKeys();
-    if (okCount === urls.length) {
-      showToast(`✅ 已離線保存「${item.title}」，沒網路也能看與分享！`, 'success');
-    } else {
-      showToast(`部分檔案下載失敗（成功 ${okCount}/${urls.length}）`, 'warn');
-    }
+    if (ok === urls.length) showToast('已離線保存，無網路也能觀看與分享', 'success');
+    else showToast(`部分檔案下載失敗（成功 ${ok}/${urls.length}）`, 'warn');
   }
 
   async function batchDownloadItems(items) {
     if (state.isBatchDownloading) return;
-    const allUrls = [];
-    for (const it of items) {
-      (it.images || []).forEach((u) => allUrls.push(u));
-      if (it.pdfUrl) allUrls.push(it.pdfUrl);
-    }
-    const uniqueUrls = Array.from(new Set(allUrls)).filter(
+    const urls = [];
+    items.forEach((it) => {
+      (it.images || []).forEach((u) => urls.push(u));
+      if (it.pdfUrl) urls.push(it.pdfUrl);
+    });
+    const pending = Array.from(new Set(urls)).filter(
       (u) => !state.cachedFileKeys.has(window.OfflineDB.normalizeFileKey(u))
     );
-
-    if (uniqueUrls.length === 0) {
-      showToast('✅ 清單內的所有圖片與 PDF 都已經離線保存完畢！', 'success');
+    if (pending.length === 0) {
+      showToast('目前清單的所有圖片與 PDF 皆已離線保存完畢', 'success');
       return;
     }
-
     if (!navigator.onLine && !window.API.isDemoMode()) {
-      showToast('目前處於離線狀態，請連網後再執行批次下載', 'warn');
+      showToast('請先連網再下載離線檔案', 'warn');
       return;
     }
 
     state.isBatchDownloading = true;
     const box = $('batch-progress');
-    const label = $('batch-progress-label');
-    const pct = $('batch-progress-pct');
-    const bar = $('batch-progress-bar');
     box.classList.remove('hidden');
-
     let done = 0;
     let failed = 0;
-    for (const u of uniqueUrls) {
-      label.textContent = `正在離線下載圖片與 PDF (${done + 1} / ${uniqueUrls.length})...`;
+
+    for (const u of pending) {
+      $('batch-progress-label').textContent = `正在離線下載 (${done + 1} / ${pending.length})...`;
       try {
         await window.API.fetchFileBlob(u);
       } catch {
         failed++;
       }
       done++;
-      const p = Math.round((done / uniqueUrls.length) * 100);
-      pct.textContent = p + '%';
-      bar.style.width = p + '%';
+      const p = Math.round((done / pending.length) * 100);
+      $('batch-progress-pct').textContent = p + '%';
+      $('batch-progress-bar').style.width = p + '%';
     }
 
     await refreshCachedKeys();
     state.isBatchDownloading = false;
     setTimeout(() => box.classList.add('hidden'), 1200);
     renderAll();
-
-    if (failed === 0) {
-      showToast(`✅ 完成！已成功離線保存 ${done} 個檔案`, 'success');
-    } else {
-      showToast(`離線下載結束（成功 ${done - failed}、失敗 ${failed}）`, 'warn');
-    }
+    showToast(failed === 0 ? `已離線保存 ${done} 個檔案` : `完成（成功 ${done - failed}、失敗 ${failed}）`, failed === 0 ? 'success' : 'warn');
   }
 
-  // ===== 5. 資料詳情彈窗 =====
+  // ===== 6. 詳情彈窗 =====
   async function openDetailModal(item) {
-    const modal = $('detail-modal');
     const badges = $('detail-badges');
     const body = $('detail-body');
     const footer = $('detail-footer');
 
     badges.innerHTML = [
-      item.product ? `<span class="badge badge-navy">${escapeHtml(item.product)}</span>` : '',
-      `<span class="badge badge-teal">${escapeHtml(item.contentType || '資料')}</span>`,
-      `<span class="badge badge-gray">${escapeHtml(item.category || '')}</span>`,
-      item.featured ? '<span class="badge badge-amber">⭐ 精選</span>' : ''
+      item.category ? `<span class="badge badge-muted">${escapeHtml(item.category)}</span>` : '',
+      item.product ? `<span class="badge badge-forest">${escapeHtml(item.product)}</span>` : '',
+      `<span class="badge badge-sage">${escapeHtml(item.contentType || '分享')}</span>`
     ].join('');
 
     body.innerHTML = buildItemDetailHtml(item, false);
 
-    const isAdmin = state.session && state.session.role === 'admin';
     const hasMedia = (item.images || []).length > 0 || Boolean(item.pdfUrl);
     const cached = isItemCachedOffline(item);
 
     footer.innerHTML = `
-      <div class="item-actions-left">
+      <div class="actions-left">
         ${
           hasMedia
-            ? `<button id="detail-cache-btn" class="btn btn-teal-soft btn-sm" type="button">
-                 ${cached ? '✅ 已離線保存' : '📥 下載供離線觀看'}
+            ? `<button id="detail-cache-btn" class="btn btn-sage btn-sm" type="button">
+                 ${cached ? ICONS.check + '<span>已離線保存</span>' : ICONS.download + '<span>下載離線看</span>'}
                </button>`
             : ''
         }
         <button id="detail-fav-btn" class="btn btn-outline btn-sm" type="button">
-          ${state.favorites.has(item.id) ? '❤️ 已收藏' : '🤍 加入最愛'}
+          ${ICONS.heart}<span>${state.favorites.has(item.id) ? '已收藏' : '加入最愛'}</span>
         </button>
       </div>
-      <div class="item-actions-right">
+      <div class="actions-right">
         ${
-          isAdmin
-            ? `<button id="detail-edit-btn" class="btn btn-outline btn-sm" type="button">✏️ 編輯</button>
-               <button id="detail-delete-btn" class="btn btn-danger-outline btn-sm" type="button">🗑️ 刪除</button>`
+          isAdmin()
+            ? `<button id="detail-edit-btn" class="btn btn-outline btn-sm" type="button">${ICONS.edit}<span>編輯</span></button>
+               <button id="detail-delete-btn" class="btn btn-danger-outline btn-sm" type="button">${ICONS.trash}<span>刪除</span></button>`
             : ''
         }
-      </div>
-    `;
+      </div>`;
 
-    modal.classList.remove('hidden');
+    $('detail-modal').classList.remove('hidden');
     document.body.style.overflow = 'hidden';
 
-    // 綁定詳情內互動事件（多圖載入、PDF、影片、雙模式 LINE 分享）
     await wireItemDetailInteractions(body, item, null);
 
     $('detail-cache-btn')?.addEventListener('click', async () => {
       await cacheSingleItem(item);
-      $('detail-cache-btn').textContent = '✅ 已離線保存';
+      $('detail-cache-btn').innerHTML = ICONS.check + '<span>已離線保存</span>';
       renderAll();
     });
-
     $('detail-fav-btn')?.addEventListener('click', async () => {
       await toggleFavorite(item.id);
-      $('detail-fav-btn').textContent = state.favorites.has(item.id) ? '❤️ 已收藏' : '🤍 加入最愛';
+      $('detail-fav-btn').innerHTML = `${ICONS.heart}<span>${state.favorites.has(item.id) ? '已收藏' : '加入最愛'}</span>`;
       renderAll();
     });
-
     $('detail-edit-btn')?.addEventListener('click', () => {
       closeDetailModal();
       openEditorModal(item);
     });
-
     $('detail-delete-btn')?.addEventListener('click', async () => {
-      if (!confirm(`確定要永久刪除「${item.title}」嗎？`)) return;
-      try {
-        await window.API.deleteItem(item.id);
-        state.items = state.items.filter((i) => i.id !== item.id);
-        closeDetailModal();
-        renderAll();
-        showToast('已刪除資料', 'success');
-      } catch (err) {
-        showToast('刪除失敗：' + err.message, 'error');
-      }
+      await confirmAndDeleteItem(item);
     });
+  }
+
+  async function confirmAndDeleteItem(item) {
+    if (!confirm(`確定要刪除「${item.title}」嗎？刪除後將從 Google Sheet 移除。`)) return;
+    try {
+      showToast('正在刪除...', 'info', 1800);
+      await window.API.deleteItem(item.id);
+      state.items = state.items.filter((i) => i.id !== item.id);
+      closeDetailModal();
+      closeEditorModal();
+      renderAll();
+      showToast('已刪除資料', 'success');
+    } catch (err) {
+      showToast('刪除失敗：' + err.message, 'error');
+    }
   }
 
   function closeDetailModal() {
@@ -846,8 +912,8 @@
         item.summary
           ? `<div class="detail-story-box">
                <div class="detail-story-head">
-                 <span>📝 故事與重點說明</span>
-                 <button class="btn btn-outline btn-xs" data-detail-act="copy-text" type="button">📋 複製文案</button>
+                 <span>故事與重點說明</span>
+                 <button class="btn btn-outline btn-xs" data-detail-act="copy-text" type="button">${ICONS.copy}<span>複製文案</span></button>
                </div>
                <p class="detail-story-text">${escapeHtml(item.summary)}</p>
              </div>`
@@ -857,37 +923,33 @@
       ${
         item.pdfUrl || item.videoUrl || item.externalUrl
           ? `<div class="detail-resources">
-               ${item.pdfUrl ? '<button class="btn btn-primary btn-sm" data-detail-act="open-pdf" type="button">📄 開啟 PDF 文件（可離線閱讀）</button>' : ''}
-               ${item.videoUrl ? '<button class="btn btn-outline btn-sm" data-detail-act="open-video" type="button">🎬 觀看影片（需連網）</button>' : ''}
-               ${item.externalUrl ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(item.externalUrl)}" target="_blank" rel="noopener">🔗 開啟參考網頁</a>` : ''}
+               ${item.pdfUrl ? `<button class="btn btn-primary btn-sm" data-detail-act="open-pdf" type="button">${ICONS.file}<span>開啟 PDF 文件（可離線）</span></button>` : ''}
+               ${item.videoUrl ? `<button class="btn btn-outline btn-sm" data-detail-act="open-video" type="button">${ICONS.video}<span>觀看影片（需連網）</span></button>` : ''}
+               ${item.externalUrl ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(item.externalUrl)}" target="_blank" rel="noopener">${ICONS.link}<span>開啟參考網頁</span></a>` : ''}
              </div>`
           : ''
       }
 
       ${
         (item.tags || []).length > 0
-          ? `<div class="item-tags" style="margin-bottom:16px">
+          ? `<div class="story-tags" style="margin-bottom:16px">
                ${item.tags.map((t) => `<span class="tag">#${escapeHtml(t)}</span>`).join('')}
              </div>`
           : ''
       }
 
       <div class="detail-share-panel">
-        <div class="detail-share-title">💬 一鍵分享到 LINE（免先下載到相簿）</div>
+        <div class="detail-share-title">一鍵分享到 LINE（免先下載到相簿）</div>
         <div class="detail-share-btns">
           <button class="btn btn-line btn-sm" data-detail-act="share-media" type="button">
-            💬 直接分享${imgCount > 0 ? `照片(${imgCount}張)＋文案` : '圖文'}到 LINE
+            ${ICONS.share}<span>直接分享${imgCount > 0 ? `照片(${imgCount}張)＋文案` : '圖文'}到 LINE</span>
           </button>
           ${
             !isPublicView && item.allowShare
-              ? `<button class="btn btn-line-outline btn-sm" data-detail-act="share-link" type="button">
-                   🔗 分享「單篇免密碼連結」到 LINE
-                 </button>
-                 <button class="btn btn-outline btn-sm" data-detail-act="copy-link" type="button">
-                   📋 複製單篇連結
-                 </button>`
+              ? `<button class="btn btn-line-outline btn-sm" data-detail-act="share-link" type="button">${ICONS.link}<span>分享單篇免密碼連結</span></button>
+                 <button class="btn btn-outline btn-sm" data-detail-act="copy-link" type="button">${ICONS.copy}<span>複製連結</span></button>`
               : !isPublicView
-              ? '<span class="badge badge-gray">🔒 此篇未開放單篇公開連結（僅限內部）</span>'
+              ? `<span class="badge badge-muted">${ICONS.lock} 此篇僅限內部檢視</span>`
               : ''
           }
         </div>
@@ -896,7 +958,6 @@
   }
 
   async function wireItemDetailInteractions(container, item, publicContext) {
-    // 1. 載入多張照片
     const loadedUrls = [];
     if ((item.images || []).length > 0) {
       const mainBox = container.querySelector('#detail-gallery-main');
@@ -906,9 +967,7 @@
         try {
           const objUrl = await resolveMediaObjectUrl(u, publicContext);
           if (objUrl) loadedUrls.push(objUrl);
-        } catch (err) {
-          console.warn('圖片載入失敗:', u, err);
-        }
+        } catch {}
       }
 
       if (loadedUrls.length > 0 && mainBox) {
@@ -924,10 +983,7 @@
         mainBox.addEventListener('click', () => window.MediaViewer.openLightbox(loadedUrls, activeIdx));
         if (thumbsBox) {
           thumbsBox.innerHTML = loadedUrls
-            .map(
-              (u, idx) =>
-                `<div class="gallery-thumb ${idx === 0 ? 'active' : ''}" data-idx="${idx}"><img src="${u}" alt="" /></div>`
-            )
+            .map((u, idx) => `<div class="gallery-thumb ${idx === 0 ? 'active' : ''}" data-idx="${idx}"><img src="${u}" alt="" /></div>`)
             .join('');
           thumbsBox.querySelectorAll('.gallery-thumb').forEach((t) => {
             t.addEventListener('click', () => {
@@ -942,14 +998,10 @@
       }
     }
 
-    // 2. 複製文案
     container.querySelector('[data-detail-act="copy-text"]')?.addEventListener('click', async () => {
-      const text = window.ShareHelper.buildShareText(item);
-      await window.ShareHelper.copyText(text);
-      showToast('已複製故事與介紹文案！', 'success');
+      await window.ShareHelper.copyText(window.ShareHelper.buildShareText(item));
+      showToast('已複製故事與介紹文案', 'success');
     });
-
-    // 3. 開啟 PDF 離線閱讀器
     container.querySelector('[data-detail-act="open-pdf"]')?.addEventListener('click', async () => {
       try {
         showToast('正在開啟 PDF...', 'info', 1800);
@@ -960,17 +1012,13 @@
         showToast('無法開啟 PDF：' + err.message, 'error');
       }
     });
-
-    // 4. 開啟影片
     container.querySelector('[data-detail-act="open-video"]')?.addEventListener('click', () => {
       if (!navigator.onLine) {
-        showToast('外部影片需要網路連線才能播放，請連網後再開啟', 'warn');
+        showToast('外部影片需要網路連線才能播放', 'warn');
         return;
       }
       window.open(item.videoUrl, '_blank', 'noopener,noreferrer');
     });
-
-    // 5. 雙模式 LINE 分享
     container.querySelector('[data-detail-act="share-media"]')?.addEventListener('click', () => {
       window.ShareHelper.shareMediaToLine(item, { publicContext, onNotify: showToast });
     });
@@ -982,7 +1030,7 @@
     });
   }
 
-  // ===== 6. 單篇免密碼公開分享頁 (?share=ID&k=TOKEN) =====
+  // ===== 7. 單篇免密碼公開分享頁 =====
   async function initPublicShareView(id, shareToken) {
     $('auth-view').classList.add('hidden');
     $('main-view').classList.add('hidden');
@@ -993,46 +1041,42 @@
       const item = await window.API.getPublicItem(id, shareToken);
       document.title = `${item.title} - ${(window.APP_CONFIG && window.APP_CONFIG.SITE_NAME) || '緯宸資料庫'}`;
       const badgesHtml = `
-        <div class="item-meta-row" style="margin-bottom:10px">
-          ${item.product ? `<span class="badge badge-navy">${escapeHtml(item.product)}</span>` : ''}
-          <span class="badge badge-teal">${escapeHtml(item.contentType || '分享')}</span>
-          <span class="badge badge-gray">${escapeHtml(item.category || '')}</span>
+        <div class="story-kicker" style="margin-bottom:10px">
+          ${item.product ? `<span class="badge badge-forest">${escapeHtml(item.product)}</span>` : ''}
+          <span class="badge badge-sage">${escapeHtml(item.contentType || '分享')}</span>
+          ${item.category ? `<span class="badge badge-muted">${escapeHtml(item.category)}</span>` : ''}
         </div>`;
       box.innerHTML = badgesHtml + buildItemDetailHtml(item, true);
       await wireItemDetailInteractions(box, item, { id, shareToken });
     } catch (err) {
       box.innerHTML = `
         <div class="empty-state">
-          <div class="empty-icon">🔒</div>
           <h3>無法開啟此分享頁面</h3>
           <p>${escapeHtml(err.message || '連結可能已失效或未開放公開分享')}</p>
         </div>`;
     }
   }
 
-  // ===== 7. 管理員新增 / 編輯彈窗（含多圖與 PDF 上傳）=====
+  // ===== 8. 手機極致友善：全螢幕 App 式編輯器 =====
+  let editingTargetItem = null;
+
   function openEditorModal(item = null) {
+    editingTargetItem = item;
     const isEdit = Boolean(item);
     $('editor-modal-title').textContent = isEdit ? '編輯資料' : '新增資料';
 
-    // 更新產品與分類自動完成建議清單
-    const products = Array.from(new Set(state.items.map((i) => i.product).filter(Boolean)));
-    $('product-datalist').innerHTML = products.map((p) => `<option value="${escapeHtml(p)}"></option>`).join('');
-
-    const defaultCats = (window.APP_CONFIG && window.APP_CONFIG.DEFAULT_CATEGORIES) || [];
-    const cats = Array.from(new Set([...defaultCats, ...state.items.map((i) => i.category).filter(Boolean)]));
-    $('category-datalist').innerHTML = cats.map((c) => `<option value="${escapeHtml(c)}"></option>`).join('');
+    const defaultCat =
+      (isEdit ? item.category : state.selectedCategory) ||
+      ((window.APP_CONFIG && window.APP_CONFIG.DEFAULT_CATEGORIES && window.APP_CONFIG.DEFAULT_CATEGORIES[0]) || '營養保健（紐崔萊）');
+    const defaultProd = isEdit ? item.product || '' : state.selectedProduct || '';
+    const defaultType = isEdit ? item.contentType || '使用心得' : state.selectedContentType || '使用心得';
 
     $('edit-id').value = isEdit ? item.id : '';
     $('edit-share-token').value = isEdit ? item.shareToken || '' : '';
     $('edit-title').value = isEdit ? item.title : '';
-    $('edit-product').value = isEdit ? item.product || '' : state.selectedProduct || '';
-    $('edit-category').value = isEdit
-      ? item.category || '營養保健'
-      : state.selectedCategory !== '全部'
-      ? state.selectedCategory
-      : '營養保健';
-    $('edit-content-type').value = isEdit ? item.contentType || '見證案例' : '見證案例';
+    $('edit-category').value = defaultCat;
+    $('edit-product').value = defaultProd;
+    $('edit-content-type').value = defaultType;
     $('edit-tags').value = isEdit ? (item.tags || []).join(', ') : '';
     $('edit-summary').value = isEdit ? item.summary || '' : '';
     $('edit-pdf-url').value = isEdit ? item.pdfUrl || '' : '';
@@ -1041,10 +1085,21 @@
     $('edit-featured').checked = isEdit ? Boolean(item.featured) : false;
     $('edit-allow-share').checked = isEdit ? item.allowShare !== false : true;
 
+    // 若原本就有 PDF / 影片 / 連結，自動展開附加檔案折疊區
+    $('editor-media-fold').open = Boolean(
+      isEdit && (item.pdfUrl || item.videoUrl || item.externalUrl)
+    );
+
+    $('editor-danger-zone').classList.toggle('hidden', !isEdit);
+
     state.editingImages = isEdit ? [...(item.images || [])] : [];
     $('edit-images-text').value = state.editingImages.join('\n');
     $('edit-image-upload-status').textContent = '';
     $('edit-pdf-upload-status').textContent = '';
+
+    renderEditorCategoryChips();
+    renderEditorProductChips();
+    renderEditorTypeChips();
     renderEditingImages();
 
     $('editor-modal').classList.remove('hidden');
@@ -1054,6 +1109,74 @@
   function closeEditorModal() {
     $('editor-modal').classList.add('hidden');
     document.body.style.overflow = '';
+    editingTargetItem = null;
+  }
+
+  function renderEditorCategoryChips() {
+    const defaultCats = (window.APP_CONFIG && window.APP_CONFIG.DEFAULT_CATEGORIES) || [];
+    const existingCats = state.items.map((i) => i.category).filter(Boolean);
+    const cats = Array.from(new Set([...defaultCats, ...existingCats]));
+    const current = $('edit-category').value.trim();
+
+    const wrap = $('editor-category-chips');
+    wrap.innerHTML = cats
+      .map(
+        (c) => `<button type="button" class="pick-chip ${current === c ? 'active' : ''}" data-pick-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`
+      )
+      .join('');
+
+    wrap.querySelectorAll('.pick-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        $('edit-category').value = btn.dataset.pickCat;
+        renderEditorCategoryChips();
+        renderEditorProductChips();
+      });
+    });
+  }
+
+  function renderEditorProductChips() {
+    const cat = $('edit-category').value.trim();
+    const suggestedMap = (window.APP_CONFIG && window.APP_CONFIG.SUGGESTED_PRODUCTS) || {};
+    const suggested = suggestedMap[cat] || [];
+    const fromItems = state.items
+      .filter((i) => !cat || i.category === cat)
+      .map((i) => i.product)
+      .filter(Boolean);
+    const prods = Array.from(new Set([...fromItems, ...suggested]));
+    const current = $('edit-product').value.trim();
+
+    const wrap = $('editor-product-chips');
+    wrap.innerHTML = prods
+      .map(
+        (p) => `<button type="button" class="pick-chip ${current === p ? 'active' : ''}" data-pick-prod="${escapeHtml(p)}">${escapeHtml(p)}</button>`
+      )
+      .join('');
+
+    wrap.querySelectorAll('.pick-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        $('edit-product').value = btn.dataset.pickProd;
+        renderEditorProductChips();
+      });
+    });
+  }
+
+  function renderEditorTypeChips() {
+    const types = (window.APP_CONFIG && window.APP_CONFIG.CONTENT_TYPES) || [];
+    const current = $('edit-content-type').value.trim();
+    const wrap = $('editor-type-chips');
+
+    wrap.innerHTML = types
+      .map(
+        (t) => `<button type="button" class="pick-chip ${current === t ? 'active' : ''}" data-pick-type="${escapeHtml(t)}">${escapeHtml(t)}</button>`
+      )
+      .join('');
+
+    wrap.querySelectorAll('.pick-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        $('edit-content-type').value = btn.dataset.pickType;
+        renderEditorTypeChips();
+      });
+    });
   }
 
   function renderEditingImages() {
@@ -1074,16 +1197,14 @@
 
     list.querySelectorAll('.edit-image-remove').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const idx = Number(btn.dataset.removeIdx);
-        state.editingImages.splice(idx, 1);
+        state.editingImages.splice(Number(btn.dataset.removeIdx), 1);
         $('edit-images-text').value = state.editingImages.join('\n');
         renderEditingImages();
       });
     });
 
     list.querySelectorAll('.edit-image-chip').forEach((chip) => {
-      const url = chip.dataset.previewUrl;
-      resolveMediaObjectUrl(url)
+      resolveMediaObjectUrl(chip.dataset.previewUrl)
         .then((objUrl) => {
           if (!objUrl || !chip.isConnected) return;
           const img = document.createElement('img');
@@ -1094,7 +1215,19 @@
     });
   }
 
-  // ===== 8. 離線空間管理與帳號彈窗 =====
+  // ===== 9. 樹狀抽屜與彈窗 =====
+  function openTreeDrawer() {
+    $('tree-sidebar').classList.add('open');
+    $('tree-backdrop').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeTreeDrawer() {
+    $('tree-sidebar').classList.remove('open');
+    $('tree-backdrop').classList.add('hidden');
+    document.body.style.overflow = '';
+  }
+
   async function openOfflineModal() {
     const stats = await window.OfflineDB.getStorageStats();
     const lastSync = await window.OfflineDB.getMeta('lastSync');
@@ -1107,7 +1240,7 @@
 
   function openAccountModal() {
     const s = state.session || {};
-    $('account-role-badge').textContent = s.role === 'admin' ? '🔑 管理員（可新增編輯）' : '👤 夥伴訪客（唯讀）';
+    $('account-role-badge').textContent = s.role === 'admin' ? '管理員（可新增編輯）' : '夥伴訪客（唯讀）';
     $('account-name').textContent = s.name || '使用者';
     $('account-email').textContent = s.email || '';
     $('account-modal').classList.remove('hidden');
@@ -1121,7 +1254,7 @@
     // 登入事件
     $('demo-admin-login-btn')?.addEventListener('click', async () => {
       state.session = await window.API.loginWithGoogle('demo');
-      showToast('已進入示範管理員模式！', 'success');
+      showToast('已進入示範管理員模式', 'success');
       await enterMainApp();
     });
 
@@ -1133,7 +1266,7 @@
       btn.disabled = true;
       try {
         state.session = await window.API.loginWithPassword(pw);
-        showToast('登入成功！', 'success');
+        showToast('登入成功', 'success');
         await enterMainApp();
       } catch (err) {
         showAuthError(err.message || '登入失敗');
@@ -1142,11 +1275,58 @@
       }
     });
 
-    // 頂部導覽按鈕
+    // 頂部與懸浮按鈕
     $('btn-sync')?.addEventListener('click', () => syncFromCloud(true));
     $('btn-offline-mgr')?.addEventListener('click', openOfflineModal);
     $('btn-add-item')?.addEventListener('click', () => openEditorModal(null));
+    $('fab-add-item')?.addEventListener('click', () => openEditorModal(null));
+    $('btn-empty-add')?.addEventListener('click', () => openEditorModal(null));
     $('btn-account')?.addEventListener('click', openAccountModal);
+
+    // 手機樹狀目錄抽屜
+    $('btn-toggle-tree')?.addEventListener('click', openTreeDrawer);
+    $('btn-mobile-tree-pill')?.addEventListener('click', openTreeDrawer);
+    $('btn-close-tree')?.addEventListener('click', closeTreeDrawer);
+    $('tree-backdrop')?.addEventListener('click', closeTreeDrawer);
+
+    // 側欄快捷視圖
+    document.querySelectorAll('.tree-quick-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.quickMode = btn.dataset.quick;
+        state.selectedCategory = '';
+        state.selectedProduct = '';
+        closeTreeDrawer();
+        renderAll();
+      });
+    });
+
+    // 搜尋
+    $('search-input')?.addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      $('btn-clear-search').classList.toggle('hidden', !state.searchQuery);
+      renderStoryWall();
+    });
+    $('btn-clear-search')?.addEventListener('click', () => {
+      state.searchQuery = '';
+      $('search-input').value = '';
+      $('btn-clear-search').classList.add('hidden');
+      renderStoryWall();
+    });
+
+    $('btn-reset-filters')?.addEventListener('click', () => {
+      state.quickMode = 'all';
+      state.selectedCategory = '';
+      state.selectedProduct = '';
+      state.selectedContentType = '';
+      state.searchQuery = '';
+      $('search-input').value = '';
+      $('btn-clear-search').classList.add('hidden');
+      renderAll();
+    });
+
+    $('btn-batch-offline')?.addEventListener('click', () => {
+      batchDownloadItems(getFilteredItems());
+    });
 
     $('btn-demo-reset')?.addEventListener('click', async () => {
       await window.OfflineDB.replaceAllItems(window.DemoData.getInitialItems());
@@ -1155,94 +1335,37 @@
       showToast('已重設回預設範例資料', 'success');
     });
 
-    // 搜尋與視圖切換
-    $('search-input')?.addEventListener('input', (e) => {
-      state.searchQuery = e.target.value;
-      $('btn-clear-search').classList.toggle('hidden', !state.searchQuery);
-      renderAll();
-    });
-    $('btn-clear-search')?.addEventListener('click', () => {
-      state.searchQuery = '';
-      $('search-input').value = '';
-      $('btn-clear-search').classList.add('hidden');
-      renderAll();
-    });
-
-    $('tab-mode-products')?.addEventListener('click', () => {
-      state.viewMode = 'products';
-      state.selectedProduct = '';
-      state.productSubTab = '';
-      $('tab-mode-products').classList.add('active');
-      $('tab-mode-all').classList.remove('active');
-      renderAll();
-    });
-    $('tab-mode-all')?.addEventListener('click', () => {
-      state.viewMode = 'all';
-      state.selectedProduct = '';
-      state.productSubTab = '';
-      $('tab-mode-all').classList.add('active');
-      $('tab-mode-products').classList.remove('active');
-      renderAll();
-    });
-
-    $('btn-back-products')?.addEventListener('click', () => {
-      state.selectedProduct = '';
-      state.productSubTab = '';
-      renderAll();
-    });
-
-    // 篩選晶片
-    $('filter-content-type')?.addEventListener('change', (e) => {
-      state.selectedContentType = e.target.value;
-      renderAll();
-    });
-    $('chip-featured')?.addEventListener('click', (e) => {
-      state.onlyFeatured = !state.onlyFeatured;
-      e.currentTarget.classList.toggle('active', state.onlyFeatured);
-      renderAll();
-    });
-    $('chip-favorites')?.addEventListener('click', (e) => {
-      state.onlyFavorites = !state.onlyFavorites;
-      e.currentTarget.classList.toggle('active', state.onlyFavorites);
-      renderAll();
-    });
-    $('chip-offline')?.addEventListener('click', (e) => {
-      state.onlyOffline = !state.onlyOffline;
-      e.currentTarget.classList.toggle('active', state.onlyOffline);
-      renderAll();
-    });
-
-    $('btn-reset-filters')?.addEventListener('click', () => {
-      state.searchQuery = '';
-      $('search-input').value = '';
-      $('btn-clear-search').classList.add('hidden');
-      state.selectedCategory = '全部';
-      state.selectedContentType = '';
-      $('filter-content-type').value = '';
-      state.selectedProduct = '';
-      state.productSubTab = '';
-      state.onlyFeatured = false;
-      state.onlyFavorites = false;
-      state.onlyOffline = false;
-      $('chip-featured').classList.remove('active');
-      $('chip-favorites').classList.remove('active');
-      $('chip-offline').classList.remove('active');
-      renderAll();
-    });
-
-    $('btn-batch-offline')?.addEventListener('click', () => {
-      batchDownloadItems(getFilteredItems(false));
-    });
-
-    // 詳情彈窗關閉
+    // 詳情關閉
     $('detail-close')?.addEventListener('click', closeDetailModal);
     $('detail-modal')?.addEventListener('click', (e) => {
       if (e.target === $('detail-modal')) closeDetailModal();
     });
 
     // 編輯器事件
-    $('editor-close')?.addEventListener('click', closeEditorModal);
     $('editor-cancel')?.addEventListener('click', closeEditorModal);
+    $('editor-delete-btn')?.addEventListener('click', async () => {
+      if (editingTargetItem) await confirmAndDeleteItem(editingTargetItem);
+    });
+    $('edit-category')?.addEventListener('input', () => {
+      renderEditorCategoryChips();
+      renderEditorProductChips();
+    });
+    $('edit-product')?.addEventListener('input', renderEditorProductChips);
+
+    // 故事快捷段落插入按鈕
+    document.querySelectorAll('.helper-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const ta = $('edit-summary');
+        const snippet = btn.dataset.insert.replace(/\\n/g, '\n');
+        const start = ta.selectionStart ?? ta.value.length;
+        const end = ta.selectionEnd ?? ta.value.length;
+        ta.value = ta.value.slice(0, start) + snippet + ta.value.slice(end);
+        ta.focus();
+        const pos = start + snippet.length;
+        ta.setSelectionRange(pos, pos);
+      });
+    });
+
     $('edit-images-text')?.addEventListener('change', (e) => {
       state.editingImages = e.target.value
         .split(/[\r\n,]+/)
@@ -1251,7 +1374,6 @@
       renderEditingImages();
     });
 
-    // 多張照片上傳
     $('edit-image-file-input')?.addEventListener('change', async (e) => {
       const files = Array.from(e.target.files || []);
       if (files.length === 0) return;
@@ -1268,11 +1390,10 @@
           showToast(err.message || '圖片上傳失敗', 'error');
         }
       }
-      status.textContent = `✅ 已加入 ${files.length} 張照片`;
+      status.textContent = `已加入 ${files.length} 張照片`;
       e.target.value = '';
     });
 
-    // PDF 上傳
     $('edit-pdf-file-input')?.addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
@@ -1281,7 +1402,7 @@
       try {
         const uploaded = await window.API.uploadFile(file, false);
         $('edit-pdf-url').value = uploaded.driveUrl;
-        status.textContent = `✅ 已上傳：${uploaded.fileName}`;
+        status.textContent = `已上傳：${uploaded.fileName}`;
       } catch (err) {
         status.textContent = '';
         showToast(err.message || 'PDF 上傳失敗', 'error');
@@ -1289,10 +1410,9 @@
       e.target.value = '';
     });
 
-    // 儲存表單
     $('editor-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const submitBtn = $('editor-submit');
+      const submitBtn = $('editor-submit-top');
       submitBtn.disabled = true;
       submitBtn.textContent = '儲存中...';
 
@@ -1306,8 +1426,8 @@
         shareToken: $('edit-share-token').value.trim(),
         title: $('edit-title').value.trim(),
         product: $('edit-product').value.trim(),
-        category: $('edit-category').value.trim() || '營養保健',
-        contentType: $('edit-content-type').value || '見證案例',
+        category: $('edit-category').value.trim() || '營養保健（紐崔萊）',
+        contentType: $('edit-content-type').value.trim() || '使用心得',
         tags: $('edit-tags')
           .value.split(/[,，、]+/)
           .map((s) => s.trim())
@@ -1326,19 +1446,20 @@
         const idx = state.items.findIndex((i) => i.id === saved.id);
         if (idx >= 0) state.items[idx] = saved;
         else state.items.unshift(saved);
+        if (saved.category) state.expandedCategories.add(saved.category);
         await refreshCachedKeys();
         closeEditorModal();
         renderAll();
-        showToast('✅ 已儲存至資料庫！', 'success');
+        showToast('已儲存至雲端資料庫', 'success');
       } catch (err) {
         showToast('儲存失敗：' + err.message, 'error');
       } finally {
         submitBtn.disabled = false;
-        submitBtn.textContent = '💾 儲存到雲端資料庫';
+        submitBtn.textContent = '儲存';
       }
     });
 
-    // 離線管理彈窗
+    // 離線與帳號彈窗
     $('offline-close')?.addEventListener('click', () => $('offline-modal').classList.add('hidden'));
     $('offline-modal')?.addEventListener('click', (e) => {
       if (e.target === $('offline-modal')) $('offline-modal').classList.add('hidden');
@@ -1352,17 +1473,16 @@
       await batchDownloadItems(state.items);
     });
     $('btn-offline-clear')?.addEventListener('click', async () => {
-      if (!confirm('確定要清除本機已下載的圖片與 PDF 快取嗎？（文字清單與雲端檔案不會被刪除）')) return;
+      if (!confirm('確定要清除本機已下載的圖片與 PDF 快取嗎？')) return;
       await window.OfflineDB.clearAllFiles();
       state.objectUrlMap.forEach((u) => URL.revokeObjectURL(u));
       state.objectUrlMap.clear();
       await refreshCachedKeys();
       $('offline-modal').classList.add('hidden');
       renderAll();
-      showToast('已清除離線圖片與 PDF 快取', 'success');
+      showToast('已清除離線快取', 'success');
     });
 
-    // 帳號彈窗
     $('account-close')?.addEventListener('click', () => $('account-modal').classList.add('hidden'));
     $('account-modal')?.addEventListener('click', (e) => {
       if (e.target === $('account-modal')) $('account-modal').classList.add('hidden');

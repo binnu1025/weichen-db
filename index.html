@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0f2942" />
+  <meta name="theme-color" content="#1b4332" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="緯宸資料庫" />
   <title>緯宸資料庫</title>
 
@@ -14,9 +14,9 @@
   <link rel="apple-touch-icon" href="./icons/icon-192.svg" />
   <link rel="stylesheet" href="./css/style.css" />
 
-  <!-- Google 一鍵登入 SDK（僅在連網時載入，不影響離線啟動） -->
+  <!-- Google 一鍵登入 SDK（連網載入，不影響離線啟動） -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <!-- PDF.js 離線翻頁閱讀器（Service Worker 會自動快取以支援離線） -->
+  <!-- PDF.js 離線翻頁閱讀器 -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
 </head>
 <body>
@@ -32,7 +32,7 @@
         <div class="brand-mini">
           <img src="./icons/icon-192.svg" alt="" class="brand-icon-sm" />
           <span id="public-site-name">緯宸資料庫</span>
-          <span class="badge badge-teal">精選分享</span>
+          <span class="badge badge-gold">精選故事分享</span>
         </div>
       </div>
     </header>
@@ -55,23 +55,21 @@
       </div>
 
       <div id="demo-mode-banner" class="demo-banner hidden">
-        <strong>✨ 離線示範預覽模式</strong>
-        <p>尚未在 <code>config.js</code> 設定 Google Apps Script 網址，目前已載入範例資料供你直接體驗所有功能。</p>
+        <strong>離線示範預覽模式</strong>
+        <p>尚未在 <code>config.js</code> 設定 Google Apps Script 網址，目前已載入範例資料。</p>
       </div>
 
-      <!-- 管理員 Gmail 登入 -->
       <div class="auth-section">
         <div class="auth-section-title">管理員登入（本人專用・免重登）</div>
         <div id="google-signin-container" class="google-btn-wrap"></div>
         <button id="demo-admin-login-btn" class="btn btn-primary btn-block hidden" type="button">
-          🔑 以示範管理員身分一鍵進入
+          以示範管理員身分一鍵進入
         </button>
-        <p class="auth-hint">驗證本人 Gmail 後自動記住長期登入，離線也能直接管理與查詢。</p>
+        <p class="auth-hint">驗證本人 Gmail 後自動記住長期登入，離線也能查詢與編輯。</p>
       </div>
 
       <div class="auth-divider"><span>或夥伴 / 訪客進入</span></div>
 
-      <!-- 訪客瀏覽密碼 -->
       <form id="password-login-form" class="auth-section">
         <div class="auth-section-title">夥伴瀏覽密碼</div>
         <div class="input-group">
@@ -83,7 +81,7 @@
             autocomplete="current-password"
             required
           />
-          <button type="submit" class="btn btn-outline" id="password-login-btn">進入</button>
+          <button type="submit" class="btn btn-primary" id="password-login-btn">進入</button>
         </div>
         <div id="auth-error" class="auth-error hidden"></div>
       </form>
@@ -91,15 +89,18 @@
   </section>
 
   <!-- ===================================================================
-       3. 主資料庫介面
+       3. 主資料庫介面 (3+1 精品健康生活風 × 社群圖文牆 × 樹狀分類)
        =================================================================== -->
   <div id="main-view" class="main-view hidden">
     <!-- 頂部導覽列 -->
     <header class="topbar">
-      <div class="container topbar-inner">
+      <div class="topbar-inner">
         <div class="topbar-left">
+          <button id="btn-toggle-tree" class="icon-btn mobile-only" type="button" title="開啟分類樹狀目錄" aria-label="開啟分類樹狀目錄">
+            <svg viewBox="0 0 24 24" class="svg-ico"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+          </button>
           <img src="./icons/icon-192.svg" alt="" class="brand-icon" />
-          <div>
+          <div class="brand-text-wrap">
             <div class="brand-title" id="main-site-name">緯宸資料庫</div>
             <div class="brand-meta">
               <span id="network-badge" class="status-dot online">線上</span>
@@ -107,19 +108,21 @@
             </div>
           </div>
         </div>
+
         <div class="topbar-actions">
-          <button id="btn-sync" class="icon-btn" title="同步最新資料" aria-label="同步最新資料">
-            <span class="icon">🔄</span>
+          <button id="btn-sync" class="icon-btn" type="button" title="同步最新資料" aria-label="同步最新資料">
+            <svg viewBox="0 0 24 24" class="svg-ico"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
           </button>
-          <button id="btn-offline-mgr" class="icon-btn" title="離線空間管理" aria-label="離線空間管理">
-            <span class="icon">📥</span>
+          <button id="btn-offline-mgr" class="icon-btn" type="button" title="離線空間管理" aria-label="離線空間管理">
+            <svg viewBox="0 0 24 24" class="svg-ico"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             <span id="offline-count-badge" class="mini-badge hidden">0</span>
           </button>
-          <button id="btn-add-item" class="btn btn-primary btn-sm hidden" type="button">
-            ＋ 新增資料
+          <button id="btn-add-item" class="btn btn-primary btn-sm desktop-add-btn hidden" type="button">
+            <svg viewBox="0 0 24 24" class="svg-ico-sm"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>新增資料</span>
           </button>
-          <button id="btn-account" class="icon-btn" title="帳號與登出" aria-label="帳號與登出">
-            <span class="icon">👤</span>
+          <button id="btn-account" class="icon-btn" type="button" title="帳號資訊" aria-label="帳號資訊">
+            <svg viewBox="0 0 24 24" class="svg-ico"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
           </button>
         </div>
       </div>
@@ -127,100 +130,146 @@
 
     <!-- 示範模式提示條 -->
     <div id="main-demo-bar" class="main-demo-bar hidden">
-      <div class="container main-demo-bar-inner">
-        <span>✨ 目前為<strong>示範預覽模式</strong>（設定 <code>config.js</code> 後即切換為你的 Google Sheet）</span>
+      <div class="main-demo-bar-inner">
+        <span>目前為<strong>示範預覽模式</strong>（設定 <code>config.js</code> 後即切換為你的 Google Sheet）</span>
         <button id="btn-demo-reset" class="btn-link" type="button">重設範例資料</button>
       </div>
     </div>
 
-    <!-- 搜尋與視圖切換列 -->
-    <section class="search-section">
-      <div class="container">
-        <div class="search-bar-row">
-          <div class="search-input-wrap">
-            <span class="search-icon">🔍</span>
-            <input
-              type="search"
-              id="search-input"
-              class="search-input"
-              placeholder="搜尋產品、見證故事、關鍵字、標籤（離線可用）..."
-              autocomplete="off"
-            />
-            <button id="btn-clear-search" class="search-clear hidden" type="button" aria-label="清除搜尋">✕</button>
+    <!-- 手機版樹狀分類抽屜背景遮罩 -->
+    <div id="tree-backdrop" class="tree-backdrop hidden"></div>
+
+    <!-- 主版面：左側樹狀分類目錄 + 右側 3+1 圖文內容牆 -->
+    <div class="app-shell">
+      <!-- 左側樹狀分類導覽（電腦常駐 / 手機滑出抽屜） -->
+      <aside id="tree-sidebar" class="tree-sidebar" aria-label="分類樹狀目錄">
+        <div class="tree-sidebar-header">
+          <div class="tree-sidebar-title">
+            <svg viewBox="0 0 24 24" class="svg-ico-sm"><path d="M3 6h18M7 12h14M11 18h10"/></svg>
+            <span>主題與產品目錄</span>
           </div>
-          <div class="view-switch" role="tablist" aria-label="瀏覽模式">
-            <button id="tab-mode-products" class="view-switch-btn active" type="button">📦 依產品</button>
-            <button id="tab-mode-all" class="view-switch-btn" type="button">📋 全部</button>
-          </div>
+          <button id="btn-close-tree" class="icon-btn mobile-only" type="button" aria-label="關閉目錄">
+            <svg viewBox="0 0 24 24" class="svg-ico"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
         </div>
 
-        <!-- 分類膠囊列 -->
-        <div id="category-pills" class="pills-scroll"></div>
+        <!-- 快捷視圖（全部 / 精選 / 最愛 / 已離線） -->
+        <div class="tree-quick-nav" id="tree-quick-nav">
+          <button class="tree-quick-btn active" data-quick="all" type="button">
+            <svg viewBox="0 0 24 24" class="svg-ico-sm"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+            <span>全部內容</span>
+            <span class="tree-count" id="count-quick-all">0</span>
+          </button>
+          <button class="tree-quick-btn" data-quick="featured" type="button">
+            <svg viewBox="0 0 24 24" class="svg-ico-sm"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <span>精選必看</span>
+            <span class="tree-count" id="count-quick-featured">0</span>
+          </button>
+          <button class="tree-quick-btn" data-quick="favorites" type="button">
+            <svg viewBox="0 0 24 24" class="svg-ico-sm"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+            <span>我的最愛</span>
+            <span class="tree-count" id="count-quick-favorites">0</span>
+          </button>
+          <button class="tree-quick-btn" data-quick="offline" type="button">
+            <svg viewBox="0 0 24 24" class="svg-ico-sm"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            <span>已離線保存</span>
+            <span class="tree-count" id="count-quick-offline">0</span>
+          </button>
+        </div>
 
-        <!-- 次級篩選列 -->
-        <div class="subfilter-row">
-          <div class="subfilter-chips">
-            <select id="filter-content-type" class="select-chip" aria-label="依內容性質篩選">
-              <option value="">全部性質</option>
-            </select>
-            <button id="chip-featured" class="filter-chip" type="button">⭐ 精選</button>
-            <button id="chip-favorites" class="filter-chip" type="button">❤️ 最愛</button>
-            <button id="chip-offline" class="filter-chip" type="button">📥 已離線</button>
-          </div>
-          <div class="subfilter-right">
-            <span id="result-count" class="result-count">0 筆資料</span>
-            <button id="btn-batch-offline" class="btn btn-teal-soft btn-xs" type="button">
-              📥 離線下載目前清單
+        <div class="tree-divider">分類樹狀圖</div>
+        <nav id="tree-nav-container" class="tree-nav-list"></nav>
+      </aside>
+
+      <!-- 右側主內容區 -->
+      <main class="content-pane">
+        <!-- 搜尋列與手機大分類快捷列 -->
+        <section class="feed-controls">
+          <div class="search-bar-row">
+            <div class="search-input-wrap">
+              <svg viewBox="0 0 24 24" class="search-svg"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input
+                type="search"
+                id="search-input"
+                class="search-input"
+                placeholder="搜尋產品、創辦人故事、使用心得、關鍵字..."
+                autocomplete="off"
+              />
+              <button id="btn-clear-search" class="search-clear hidden" type="button" aria-label="清除搜尋">
+                <svg viewBox="0 0 24 24" class="svg-ico-xs"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+            <button id="btn-mobile-tree-pill" class="btn btn-outline btn-sm mobile-only" type="button">
+              <svg viewBox="0 0 24 24" class="svg-ico-sm"><path d="M3 6h18M7 12h14M11 18h10"/></svg>
+              <span>分類樹</span>
             </button>
           </div>
-        </div>
 
-        <!-- 批次離線下載進度條 -->
-        <div id="batch-progress" class="batch-progress hidden">
-          <div class="batch-progress-text">
-            <span id="batch-progress-label">正在離線下載...</span>
-            <span id="batch-progress-pct">0%</span>
+          <!-- 手機快速大分類滑動列 -->
+          <div id="mobile-cat-pills" class="pills-scroll mobile-only"></div>
+
+          <!-- 麵包屑 + 橫向「內容性質」切片（跨分類一鍵看所有故事/心得！） -->
+          <div class="breadcrumb-bar">
+            <div id="breadcrumb-path" class="breadcrumb-path"></div>
+            <div class="breadcrumb-right">
+              <span id="result-count" class="result-count">0 篇</span>
+              <button id="btn-batch-offline" class="btn btn-sage btn-xs" type="button">
+                <svg viewBox="0 0 24 24" class="svg-ico-xs"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>離線下載清單</span>
+              </button>
+            </div>
           </div>
-          <div class="progress-track">
-            <div id="batch-progress-bar" class="progress-fill" style="width: 0%"></div>
+
+          <div id="content-type-pills" class="pills-scroll content-type-pills"></div>
+
+          <!-- 批次離線下載進度條 -->
+          <div id="batch-progress" class="batch-progress hidden">
+            <div class="batch-progress-text">
+              <span id="batch-progress-label">正在離線下載...</span>
+              <span id="batch-progress-pct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="batch-progress-bar" class="progress-fill" style="width: 0%"></div>
+            </div>
           </div>
-        </div>
-      </div>
-    </section>
+        </section>
 
-    <!-- 單一產品專區標頭（點進產品時顯示） -->
-    <section id="product-banner" class="product-banner hidden">
-      <div class="container product-banner-inner">
-        <button id="btn-back-products" class="btn btn-outline btn-sm" type="button">← 返回產品總覽</button>
-        <div class="product-banner-info">
-          <h2 id="product-banner-title">產品名稱</h2>
-          <span id="product-banner-meta" class="product-banner-meta"></span>
-        </div>
-        <div id="product-subtabs" class="pills-scroll product-subtabs"></div>
-      </div>
-    </section>
+        <!-- 3+1 精品社群圖文卡片牆 -->
+        <section class="feed-stage">
+          <div id="items-grid" class="story-wall-grid"></div>
 
-    <!-- 主要內容區 -->
-    <main class="container main-content">
-      <div id="products-grid" class="products-grid hidden"></div>
-      <div id="items-grid" class="items-grid hidden"></div>
-      <div id="empty-state" class="empty-state hidden">
-        <div class="empty-icon">📭</div>
-        <h3 id="empty-title">找不到符合條件的資料</h3>
-        <p id="empty-desc">試試看更換關鍵字或清除篩選條件。</p>
-        <button id="btn-reset-filters" class="btn btn-outline btn-sm" type="button">清除所有篩選</button>
-      </div>
-    </main>
+          <div id="empty-state" class="empty-state hidden">
+            <div class="empty-icon-wrap">
+              <svg viewBox="0 0 24 24" class="svg-ico-lg"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+            </div>
+            <h3 id="empty-title">這個分類目前還沒有內容</h3>
+            <p id="empty-desc">可以切換其他主題，或直接新增第一篇故事與照片。</p>
+            <div class="empty-actions">
+              <button id="btn-reset-filters" class="btn btn-outline btn-sm" type="button">回到全部內容</button>
+              <button id="btn-empty-add" class="btn btn-primary btn-sm hidden" type="button">新增第一篇資料</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- 手機版右下角拇指懸浮「＋ 新增」按鈕（僅管理員可見） -->
+    <button id="fab-add-item" class="fab-add hidden" type="button" aria-label="新增資料">
+      <svg viewBox="0 0 24 24" class="svg-ico"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      <span>新增</span>
+    </button>
   </div>
 
   <!-- ===================================================================
-       4. 資料詳情彈窗（多圖滑動、完整故事、PDF/影片、雙模式 LINE 分享）
+       4. 雜誌感詳情閱讀彈窗（多圖滑動、完整故事、PDF/影片、雙模式 LINE 分享）
        =================================================================== -->
   <div id="detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-lg modal-sheet">
       <div class="modal-header">
         <div class="modal-header-badges" id="detail-badges"></div>
-        <button id="detail-close" class="icon-btn" type="button" aria-label="關閉">✕</button>
+        <button id="detail-close" class="icon-btn" type="button" aria-label="關閉">
+          <svg viewBox="0 0 24 24" class="svg-ico"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
       <div class="modal-body" id="detail-body"></div>
       <div class="modal-footer detail-footer" id="detail-footer"></div>
@@ -228,117 +277,144 @@
   </div>
 
   <!-- ===================================================================
-       5. 管理員新增 / 編輯資料彈窗（支援多圖壓縮上傳 + PDF 上傳）
+       5. 手機極致友善：全螢幕 App 式新增 / 編輯彈窗
        =================================================================== -->
   <div id="editor-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-dialog modal-lg">
-      <div class="modal-header">
+    <div class="modal-dialog modal-lg editor-sheet">
+      <div class="modal-header editor-sticky-header">
+        <button type="button" id="editor-cancel" class="btn btn-ghost btn-sm">取消</button>
         <h3 id="editor-modal-title">新增資料</h3>
-        <button id="editor-close" class="icon-btn" type="button" aria-label="關閉">✕</button>
+        <button type="submit" form="editor-form" id="editor-submit-top" class="btn btn-primary btn-sm">儲存</button>
       </div>
+
       <form id="editor-form" class="modal-body editor-form">
         <input type="hidden" id="edit-id" />
         <input type="hidden" id="edit-share-token" />
 
-        <div class="form-row">
-          <label class="form-field">
-            <span>標題 <em class="req">*</em></span>
-            <input type="text" id="edit-title" class="input" placeholder="例：DOUBLE X 三個月精神改善見證" required />
-          </label>
-          <label class="form-field">
-            <span>產品名稱 / 主題</span>
-            <input type="text" id="edit-product" class="input" list="product-datalist" placeholder="例：DOUBLE X 綜合營養片" />
-            <datalist id="product-datalist"></datalist>
-          </label>
-        </div>
-
-        <div class="form-row">
-          <label class="form-field">
-            <span>分類</span>
-            <input type="text" id="edit-category" class="input" list="category-datalist" placeholder="選擇或自訂分類" />
-            <datalist id="category-datalist"></datalist>
-          </label>
-          <label class="form-field">
-            <span>內容性質</span>
-            <select id="edit-content-type" class="input"></select>
-          </label>
-        </div>
-
+        <!-- 標題 -->
         <label class="form-field">
-          <span>標籤（多個請用逗號分隔）</span>
-          <input type="text" id="edit-tags" class="input" placeholder="例：維生素, 上班族, 過敏, 新人必看" />
+          <span>標題 <em class="req">*</em></span>
+          <input type="text" id="edit-title" class="input input-lg" placeholder="例：益之源淨水器・喝水習慣改變的真實心得" required />
         </label>
 
-        <label class="form-field">
-          <span>見證故事 / 產品介紹 / 重點筆記（支援離線搜尋與一鍵分享文案）</span>
-          <textarea id="edit-summary" class="textarea" rows="5" placeholder="輸入故事內容、分享話術或重點整理..."></textarea>
-        </label>
+        <!-- 第一層大分類：一鍵點選膠囊 -->
+        <div class="form-field">
+          <span>第一層：大分類（點選或自行輸入）</span>
+          <div id="editor-category-chips" class="quick-chip-grid"></div>
+          <input type="text" id="edit-category" class="input" placeholder="或輸入自訂大分類..." />
+        </div>
 
-        <!-- 多張照片管理 -->
-        <div class="upload-box">
-          <div class="upload-box-header">
-            <span>📷 圖片 / 見證照片（支援多張）</span>
-            <label class="checkbox-inline">
-              <input type="checkbox" id="edit-compress-img" checked />
-              <span>自動適度壓縮（省流量與離線空間）</span>
-            </label>
+        <!-- 第二層產品/主題：依所選大分類動態推薦膠囊 -->
+        <div class="form-field">
+          <span>第二層：產品名稱 / 故事主題</span>
+          <div id="editor-product-chips" class="quick-chip-grid"></div>
+          <input type="text" id="edit-product" class="input" placeholder="例：益之源淨水器、創辦人故事、DOUBLE X..." />
+        </div>
+
+        <!-- 第三層內容性質：一鍵點選膠囊 -->
+        <div class="form-field">
+          <span>內容性質</span>
+          <div id="editor-type-chips" class="quick-chip-grid"></div>
+          <input type="hidden" id="edit-content-type" value="使用心得" />
+        </div>
+
+        <!-- 故事 / 心得打字區（附手機快速插入模板按鈕） -->
+        <div class="form-field">
+          <div class="field-head-row">
+            <span>使用心得 / 故事 / 重點說明</span>
+            <span class="field-hint">支援離線搜尋與分享文案</span>
           </div>
-          <div class="upload-actions">
-            <label class="btn btn-teal-soft btn-sm upload-btn-label">
-              ＋ 選擇多張照片上傳至 Google Drive
-              <input type="file" id="edit-image-file-input" accept="image/*" multiple hidden />
-            </label>
-            <span id="edit-image-upload-status" class="upload-status"></span>
+          <div class="text-helper-bar">
+            <button type="button" class="helper-chip" data-insert="【緣起與困擾】\n">＋緣起</button>
+            <button type="button" class="helper-chip" data-insert="\n【使用心得】\n">＋使用心得</button>
+            <button type="button" class="helper-chip" data-insert="\n【分享重點】\n• ">＋重點條列</button>
+            <button type="button" class="helper-chip" data-insert="\n──────────\n">＋分隔線</button>
           </div>
-          <div id="edit-image-preview-list" class="edit-image-list"></div>
           <textarea
-            id="edit-images-text"
-            class="textarea textarea-sm"
-            rows="2"
-            placeholder="也可直接貼上 Google Drive 圖片連結（多張請換行分隔）"
+            id="edit-summary"
+            class="textarea story-textarea"
+            rows="6"
+            placeholder="在這裡輕鬆輸入你的分享故事、使用心得或產品亮點..."
           ></textarea>
         </div>
 
-        <!-- PDF 上傳 -->
+        <!-- 多張照片上傳（超大拇指好點區） -->
         <div class="upload-box">
           <div class="upload-box-header">
-            <span>📄 PDF 檔案（產品型錄 / 簡報 / 表單）</span>
-          </div>
-          <div class="upload-actions">
-            <label class="btn btn-outline btn-sm upload-btn-label">
-              ＋ 選擇 PDF 上傳至 Google Drive
-              <input type="file" id="edit-pdf-file-input" accept="application/pdf" hidden />
+            <span>照片 / 見證對比圖（可一次多選）</span>
+            <label class="checkbox-inline">
+              <input type="checkbox" id="edit-compress-img" checked />
+              <span>自動壓縮省流量</span>
             </label>
-            <span id="edit-pdf-upload-status" class="upload-status"></span>
           </div>
-          <input type="text" id="edit-pdf-url" class="input" placeholder="或貼上 Google Drive PDF 分享連結" />
+          <label class="upload-drop-btn">
+            <svg viewBox="0 0 24 24" class="svg-ico"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <span>從手機相簿 / 電腦選擇照片上傳</span>
+            <input type="file" id="edit-image-file-input" accept="image/*" multiple hidden />
+          </label>
+          <span id="edit-image-upload-status" class="upload-status"></span>
+          <div id="edit-image-preview-list" class="edit-image-list"></div>
+          <details class="advanced-url-fold">
+            <summary>手動貼上 Google Drive 圖片連結（選填）</summary>
+            <textarea
+              id="edit-images-text"
+              class="textarea textarea-sm"
+              rows="2"
+              placeholder="多張圖片請換行分隔"
+            ></textarea>
+          </details>
         </div>
 
-        <div class="form-row">
-          <label class="form-field">
-            <span>🎬 影片連結（YouTube / Google Drive 等）</span>
-            <input type="url" id="edit-video-url" class="input" placeholder="https://www.youtube.com/watch?v=..." />
-          </label>
-          <label class="form-field">
-            <span>🔗 其他參考網頁連結</span>
-            <input type="url" id="edit-external-url" class="input" placeholder="https://..." />
-          </label>
-        </div>
+        <!-- 標籤 -->
+        <label class="form-field">
+          <span>搜尋標籤（用逗號分隔）</span>
+          <input type="text" id="edit-tags" class="input" placeholder="例：過敏, 換季, 新人必看, 環保" />
+        </label>
 
+        <!-- PDF / 影片 / 參考連結（可摺疊保持畫面清爽，有內容自動展開） -->
+        <details id="editor-media-fold" class="media-links-fold">
+          <summary>附加檔案與連結（PDF 手冊 / YouTube 影片 / 網頁）</summary>
+          <div class="media-links-body">
+            <div class="upload-box compact">
+              <div class="upload-actions">
+                <label class="btn btn-outline btn-sm upload-btn-label">
+                  選擇 PDF 上傳至 Google Drive
+                  <input type="file" id="edit-pdf-file-input" accept="application/pdf" hidden />
+                </label>
+                <span id="edit-pdf-upload-status" class="upload-status"></span>
+              </div>
+              <input type="text" id="edit-pdf-url" class="input" placeholder="或貼上 Google Drive PDF 連結" />
+            </div>
+
+            <label class="form-field">
+              <span>影片連結（YouTube / Google Drive 等）</span>
+              <input type="url" id="edit-video-url" class="input" placeholder="https://www.youtube.com/watch?v=..." />
+            </label>
+
+            <label class="form-field">
+              <span>其他參考網頁連結</span>
+              <input type="url" id="edit-external-url" class="input" placeholder="https://..." />
+            </label>
+          </div>
+        </details>
+
+        <!-- 置頂與分享權限 -->
         <div class="form-checks">
-          <label class="checkbox-inline">
+          <label class="switch-row">
+            <span>設為「精選必看」置頂顯示</span>
             <input type="checkbox" id="edit-featured" />
-            <span>⭐ 設為精選置頂</span>
           </label>
-          <label class="checkbox-inline">
+          <label class="switch-row">
+            <span>允許產生「單篇免密碼分享連結」給朋友看</span>
             <input type="checkbox" id="edit-allow-share" checked />
-            <span>🔗 允許產生「單篇免密碼分享連結」（內部教材可取消勾選）</span>
           </label>
         </div>
 
-        <div class="editor-footer">
-          <button type="button" id="editor-cancel" class="btn btn-outline">取消</button>
-          <button type="submit" id="editor-submit" class="btn btn-primary">💾 儲存到雲端資料庫</button>
+        <!-- 編輯模式底部刪除區 -->
+        <div id="editor-danger-zone" class="editor-danger-zone hidden">
+          <button type="button" id="editor-delete-btn" class="btn btn-danger-outline btn-block">
+            刪除此筆資料
+          </button>
         </div>
       </form>
     </div>
@@ -350,32 +426,34 @@
   <div id="offline-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-dialog modal-sm">
       <div class="modal-header">
-        <h3>📥 離線資料庫管理</h3>
-        <button id="offline-close" class="icon-btn" type="button" aria-label="關閉">✕</button>
+        <h3>離線資料庫管理</h3>
+        <button id="offline-close" class="icon-btn" type="button" aria-label="關閉">
+          <svg viewBox="0 0 24 24" class="svg-ico"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
       <div class="modal-body offline-body">
         <div class="stat-grid">
           <div class="stat-card">
             <div class="stat-num" id="stat-items-count">0</div>
-            <div class="stat-label">離線資料筆數</div>
+            <div class="stat-label">離線篇數</div>
           </div>
           <div class="stat-card">
             <div class="stat-num" id="stat-files-count">0</div>
-            <div class="stat-label">已存圖片/PDF</div>
+            <div class="stat-label">圖片 / PDF</div>
           </div>
           <div class="stat-card">
             <div class="stat-num" id="stat-storage-size">0 MB</div>
-            <div class="stat-label">佔用離線空間</div>
+            <div class="stat-label">佔用空間</div>
           </div>
         </div>
         <p class="offline-note">
-          上次同步時間：<strong id="offline-last-sync">尚未同步</strong><br />
-          所有文字、產品目錄與筆記皆自動支援離線搜尋；圖片與 PDF 點擊「離線保存」後即可在無網路時展示或分享。
+          上次同步：<strong id="offline-last-sync">尚未同步</strong><br />
+          所有文字、分類樹與故事皆自動支援離線搜尋；圖片與 PDF 下載後即可無網路展示與分享。
         </p>
         <div class="offline-actions">
-          <button id="btn-offline-sync-now" class="btn btn-primary btn-block" type="button">🔄 立即同步最新資料</button>
-          <button id="btn-offline-download-all" class="btn btn-teal-soft btn-block" type="button">📥 一鍵下載全部圖片與 PDF</button>
-          <button id="btn-offline-clear" class="btn btn-danger-outline btn-block" type="button">🗑️ 清除已下載的圖片與 PDF 快取</button>
+          <button id="btn-offline-sync-now" class="btn btn-primary btn-block" type="button">立即同步最新資料</button>
+          <button id="btn-offline-download-all" class="btn btn-sage btn-block" type="button">一鍵離線下載全部圖片與 PDF</button>
+          <button id="btn-offline-clear" class="btn btn-danger-outline btn-block" type="button">清除圖片與 PDF 快取</button>
         </div>
       </div>
     </div>
@@ -384,8 +462,10 @@
   <div id="account-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-dialog modal-sm">
       <div class="modal-header">
-        <h3>👤 帳號資訊</h3>
-        <button id="account-close" class="icon-btn" type="button" aria-label="關閉">✕</button>
+        <h3>帳號資訊</h3>
+        <button id="account-close" class="icon-btn" type="button" aria-label="關閉">
+          <svg viewBox="0 0 24 24" class="svg-ico"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
       <div class="modal-body account-body">
         <div class="account-info-box">
@@ -404,7 +484,7 @@
   <div id="lightbox-modal" class="lightbox-modal hidden" role="dialog" aria-modal="true">
     <div class="lightbox-toolbar">
       <span id="lightbox-counter">1 / 1</span>
-      <span class="lightbox-tip">點擊圖片可放大 / 左右滑動切換</span>
+      <span class="lightbox-tip">點擊圖片放大 / 左右滑動切換</span>
       <button id="lightbox-close" class="lightbox-btn" type="button" aria-label="關閉">✕</button>
     </div>
     <div id="lightbox-stage" class="lightbox-stage">
@@ -438,7 +518,7 @@
     </div>
   </div>
 
-  <!-- 應用程式模組載入 -->
+  <!-- 應用程式模組 -->
   <script src="./config.js"></script>
   <script src="./js/db.js"></script>
   <script src="./js/demo-data.js"></script>
