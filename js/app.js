@@ -98,6 +98,37 @@
     }, duration);
   }
 
+  function showConfirmDialog({ title = '確認操作', message = '', confirmText = '確定' } = {}) {
+    return new Promise((resolve) => {
+      const modal = $('confirm-modal');
+      $('confirm-title').textContent = title;
+      $('confirm-message').textContent = message;
+      $('confirm-ok-btn').textContent = confirmText;
+      modal.classList.remove('hidden');
+
+      const cleanup = (result) => {
+        modal.classList.add('hidden');
+        $('confirm-ok-btn').removeEventListener('click', onOk);
+        $('confirm-cancel-btn').removeEventListener('click', onCancel);
+        modal.removeEventListener('click', onBackdrop);
+        resolve(result);
+      };
+      const onOk = () => cleanup(true);
+      const onCancel = () => cleanup(false);
+      const onBackdrop = (e) => { if (e.target === modal) cleanup(false); };
+
+      $('confirm-ok-btn').addEventListener('click', onOk);
+      $('confirm-cancel-btn').addEventListener('click', onCancel);
+      modal.addEventListener('click', onBackdrop);
+    });
+  }
+
+  function getFastDriveImageUrl(urlOrId, width = 1400) {
+    const driveId = window.API.extractDriveId(urlOrId);
+    if (!driveId) return '';
+    return `https://lh3.googleusercontent.com/d/${driveId}=w${width}`;
+  }
+
   function updateNetworkStatus() {
     const badge = $('network-badge');
     if (!badge) return;
@@ -503,8 +534,16 @@
   }
 
   function renderBreadcrumb() {
+    const bar = $('breadcrumb-bar');
     const el = $('breadcrumb-path');
     const parts = [];
+
+    const isAtRootAll = !state.selectedCategory && !state.selectedProduct && state.quickMode === 'all';
+    if (bar) bar.classList.toggle('hidden', isAtRootAll);
+    if (isAtRootAll) {
+      el.innerHTML = '';
+      return;
+    }
 
     if (!state.selectedCategory && !state.selectedProduct) {
       const quickLabels = {
@@ -663,11 +702,6 @@
                   ? `<button class="mini-ico-btn" data-action="edit" type="button" title="快速編輯">${ICONS.edit}</button>`
                   : ''
               }
-              ${
-                hasMedia
-                  ? `<button class="mini-ico-btn ${cached ? 'active-cached' : ''}" data-action="cache-item" type="button" title="${cached ? '已離線保存' : '下載離線看'}">${cached ? ICONS.check : ICONS.download}</button>`
-                  : ''
-              }
               <button class="mini-ico-btn ${isFav ? 'active-fav' : ''}" data-action="fav" type="button" title="我的最愛">${ICONS.heart}</button>
             </div>
           </div>
@@ -694,11 +728,6 @@
         e.stopPropagation();
         openEditorModal(item);
       });
-      card.querySelector('[data-action="cache-item"]')?.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        await cacheSingleItem(item);
-        renderAll();
-      });
       card.querySelector('[data-action="fav"]')?.addEventListener('click', async (e) => {
         e.stopPropagation();
         await toggleFavorite(item.id);
@@ -715,19 +744,40 @@
       const url = node.dataset.lazyCover;
       if (!url) continue;
       const key = window.OfflineDB.normalizeFileKey(url);
-      if (!state.cachedFileKeys.has(key) && !navigator.onLine && !url.startsWith('demo://')) continue;
+      const isCached = state.cachedFileKeys.has(key);
 
-      resolveMediaObjectUrl(url)
-        .then((objUrl) => {
-          if (!objUrl || !node.isConnected) return;
-          const img = document.createElement('img');
-          img.src = objUrl;
-          img.alt = '';
-          img.loading = 'lazy';
-          const quote = node.querySelector('.editorial-quote-cover');
-          if (quote) quote.replaceWith(img);
-        })
-        .catch(() => {});
+      if (!isCached && !navigator.onLine && !url.startsWith('demo://')) continue;
+
+      const mountImg = (src, fallbackFn) => {
+        if (!src || !node.isConnected) return;
+        const img = document.createElement('img');
+        img.src = src;
+        img.alt = '';
+        img.loading = 'lazy';
+        if (fallbackFn) img.onerror = fallbackFn;
+        const quote = node.querySelector('.editorial-quote-cover');
+        if (quote) quote.replaceWith(img);
+      };
+
+      // 若已在離線快取中或為 Demo 圖，直接讀本機 Blob（0ms）
+      if (isCached || url.startsWith('demo://')) {
+        resolveMediaObjectUrl(url).then((objUrl) => mountImg(objUrl)).catch(() => {});
+      } else {
+        // 未快取但在線上：優先走 Google 圖片 CDN 極速顯示，失敗再退回 Apps Script 代理
+        const fastCdn = getFastDriveImageUrl(url, 900);
+        if (fastCdn) {
+          mountImg(fastCdn, () => {
+            resolveMediaObjectUrl(url)
+              .then((objUrl) => {
+                const existing = node.querySelector('img');
+                if (existing && objUrl) existing.src = objUrl;
+              })
+              .catch(() => {});
+          });
+        } else {
+          resolveMediaObjectUrl(url).then((objUrl) => mountImg(objUrl)).catch(() => {});
+        }
+      }
     }
   }
 
@@ -762,51 +812,6 @@
     await refreshCachedKeys();
     if (ok === urls.length) showToast('已離線保存，無網路也能觀看與分享', 'success');
     else showToast(`部分檔案下載失敗（成功 ${ok}/${urls.length}）`, 'warn');
-  }
-
-  async function batchDownloadItems(items) {
-    if (state.isBatchDownloading) return;
-    const urls = [];
-    items.forEach((it) => {
-      (it.images || []).forEach((u) => urls.push(u));
-      if (it.pdfUrl) urls.push(it.pdfUrl);
-    });
-    const pending = Array.from(new Set(urls)).filter(
-      (u) => !state.cachedFileKeys.has(window.OfflineDB.normalizeFileKey(u))
-    );
-    if (pending.length === 0) {
-      showToast('目前清單的所有圖片與 PDF 皆已離線保存完畢', 'success');
-      return;
-    }
-    if (!navigator.onLine && !window.API.isDemoMode()) {
-      showToast('請先連網再下載離線檔案', 'warn');
-      return;
-    }
-
-    state.isBatchDownloading = true;
-    const box = $('batch-progress');
-    box.classList.remove('hidden');
-    let done = 0;
-    let failed = 0;
-
-    for (const u of pending) {
-      $('batch-progress-label').textContent = `正在離線下載 (${done + 1} / ${pending.length})...`;
-      try {
-        await window.API.fetchFileBlob(u);
-      } catch {
-        failed++;
-      }
-      done++;
-      const p = Math.round((done / pending.length) * 100);
-      $('batch-progress-pct').textContent = p + '%';
-      $('batch-progress-bar').style.width = p + '%';
-    }
-
-    await refreshCachedKeys();
-    state.isBatchDownloading = false;
-    setTimeout(() => box.classList.add('hidden'), 1200);
-    renderAll();
-    showToast(failed === 0 ? `已離線保存 ${done} 個檔案` : `完成（成功 ${done - failed}、失敗 ${failed}）`, failed === 0 ? 'success' : 'warn');
   }
 
   // ===== 6. 詳情彈窗 =====
@@ -873,7 +878,12 @@
   }
 
   async function confirmAndDeleteItem(item) {
-    if (!confirm(`確定要刪除「${item.title}」嗎？刪除後將從 Google Sheet 移除。`)) return;
+    const ok = await showConfirmDialog({
+      title: '刪除資料',
+      message: `確定要刪除「${item.title}」嗎？刪除後將從 Google Sheet 移除，無法復原。`,
+      confirmText: '確定刪除'
+    });
+    if (!ok) return;
     try {
       showToast('正在刪除...', 'info', 1800);
       await window.API.deleteItem(item.id);
@@ -958,42 +968,118 @@
   }
 
   async function wireItemDetailInteractions(container, item, publicContext) {
-    const loadedUrls = [];
-    if ((item.images || []).length > 0) {
+    const images = item.images || [];
+    if (images.length > 0) {
       const mainBox = container.querySelector('#detail-gallery-main');
       const thumbsBox = container.querySelector('#detail-gallery-thumbs');
+      const resolvedUrls = new Array(images.length).fill('');
+      let activeIdx = 0;
 
-      for (const u of item.images) {
-        try {
-          const objUrl = await resolveMediaObjectUrl(u, publicContext);
-          if (objUrl) loadedUrls.push(objUrl);
-        } catch {}
-      }
+      // 立即決定每張圖的最快來源（優先本機快取 -> Google 圖片 CDN 極速直載 -> Apps Script 備援）
+      const prepareSingleImage = async (rawUrl, idx) => {
+        const key = window.OfflineDB.normalizeFileKey(rawUrl);
+        if (state.objectUrlMap.has(key)) {
+          return state.objectUrlMap.get(key);
+        }
+        if (state.cachedFileKeys.has(key) || rawUrl.startsWith('demo://')) {
+          return await resolveMediaObjectUrl(rawUrl, publicContext);
+        }
+        if (navigator.onLine) {
+          const fastCdn = getFastDriveImageUrl(rawUrl, 1400);
+          if (fastCdn) return fastCdn;
+        }
+        return await resolveMediaObjectUrl(rawUrl, publicContext);
+      };
 
-      if (loadedUrls.length > 0 && mainBox) {
-        let activeIdx = 0;
-        const renderActive = () => {
-          mainBox.innerHTML = `<img src="${loadedUrls[activeIdx]}" alt="${escapeHtml(item.title)}" />`;
-          if (thumbsBox) {
-            thumbsBox.querySelectorAll('.gallery-thumb').forEach((t, idx) => {
-              t.classList.toggle('active', idx === activeIdx);
-            });
+      const renderActive = () => {
+        if (!mainBox) return;
+        const src = resolvedUrls[activeIdx];
+        if (!src) {
+          mainBox.innerHTML = '<div class="loading-box" style="color:#cbd5e1">正在載入照片...</div>';
+          return;
+        }
+        const img = document.createElement('img');
+        img.src = src;
+        img.alt = item.title;
+        img.onerror = async () => {
+          // 若 CDN 失敗（例如檔案權限受限），自動無縫切換回 GAS 代理讀取
+          if (!src.startsWith('blob:')) {
+            try {
+              const fallbackUrl = await resolveMediaObjectUrl(images[activeIdx], publicContext);
+              if (fallbackUrl) {
+                resolvedUrls[activeIdx] = fallbackUrl;
+                img.src = fallbackUrl;
+              }
+            } catch {}
           }
         };
-        mainBox.addEventListener('click', () => window.MediaViewer.openLightbox(loadedUrls, activeIdx));
+        mainBox.innerHTML = '';
+        mainBox.appendChild(img);
+
         if (thumbsBox) {
-          thumbsBox.innerHTML = loadedUrls
-            .map((u, idx) => `<div class="gallery-thumb ${idx === 0 ? 'active' : ''}" data-idx="${idx}"><img src="${u}" alt="" /></div>`)
-            .join('');
-          thumbsBox.querySelectorAll('.gallery-thumb').forEach((t) => {
-            t.addEventListener('click', () => {
-              activeIdx = Number(t.dataset.idx);
-              renderActive();
-            });
+          thumbsBox.querySelectorAll('.gallery-thumb').forEach((t, i) => {
+            t.classList.toggle('active', i === activeIdx);
           });
         }
-        renderActive();
-      } else if (mainBox) {
+      };
+
+      if (mainBox) {
+        mainBox.addEventListener('click', () => {
+          const ready = resolvedUrls.filter(Boolean);
+          if (ready.length > 0) {
+            const mappedIdx = Math.max(0, ready.indexOf(resolvedUrls[activeIdx]));
+            window.MediaViewer.openLightbox(ready, mappedIdx);
+          }
+        });
+      }
+
+      if (thumbsBox) {
+        thumbsBox.innerHTML = images
+          .map((_, idx) => `<div class="gallery-thumb ${idx === 0 ? 'active' : ''}" data-idx="${idx}"></div>`)
+          .join('');
+        thumbsBox.querySelectorAll('.gallery-thumb').forEach((t) => {
+          t.addEventListener('click', () => {
+            activeIdx = Number(t.dataset.idx);
+            renderActive();
+          });
+        });
+      }
+
+      // 並行載入所有圖片，第 1 張就緒立刻顯示（不再讓使用者傻等 8 張全部跑完！）
+      await Promise.allSettled(
+        images.map(async (rawUrl, idx) => {
+          try {
+            const src = await prepareSingleImage(rawUrl, idx);
+            if (!src) return;
+            resolvedUrls[idx] = src;
+            if (idx === activeIdx) renderActive();
+            if (thumbsBox) {
+              const slot = thumbsBox.querySelector(`.gallery-thumb[data-idx="${idx}"]`);
+              if (slot) {
+                const tImg = document.createElement('img');
+                tImg.src = src;
+                tImg.alt = '';
+                tImg.loading = 'lazy';
+                tImg.onerror = async () => {
+                  if (!src.startsWith('blob:')) {
+                    try {
+                      const fb = await resolveMediaObjectUrl(rawUrl, publicContext);
+                      if (fb) {
+                        resolvedUrls[idx] = fb;
+                        tImg.src = fb;
+                      }
+                    } catch {}
+                  }
+                };
+                slot.innerHTML = '';
+                slot.appendChild(tImg);
+              }
+            }
+          } catch {}
+        })
+      );
+
+      if (!resolvedUrls.some(Boolean) && mainBox) {
         mainBox.innerHTML = '<div class="loading-box" style="color:#cbd5e1">目前離線且照片尚未下載到本機</div>';
       }
     }
@@ -1188,30 +1274,66 @@
     list.innerHTML = state.editingImages
       .map(
         (u, idx) => `
-      <div class="edit-image-chip" data-idx="${idx}" data-preview-url="${escapeHtml(u)}">
+      <div class="edit-image-chip ${idx === 0 ? 'is-cover' : ''}" data-idx="${idx}" data-preview-url="${escapeHtml(u)}">
         <span>圖 ${idx + 1}</span>
         <button type="button" class="edit-image-remove" data-remove-idx="${idx}" title="移除此圖">✕</button>
+        ${
+          idx === 0
+            ? '<span class="edit-cover-tag active">封面圖</span>'
+            : `<button type="button" class="edit-cover-tag pick" data-set-cover="${idx}">設為封面</button>`
+        }
       </div>`
       )
       .join('');
 
     list.querySelectorAll('.edit-image-remove').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
         state.editingImages.splice(Number(btn.dataset.removeIdx), 1);
         $('edit-images-text').value = state.editingImages.join('\n');
         renderEditingImages();
       });
     });
 
+    list.querySelectorAll('[data-set-cover]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const idx = Number(btn.dataset.setCover);
+        if (idx > 0 && idx < state.editingImages.length) {
+          const [picked] = state.editingImages.splice(idx, 1);
+          state.editingImages.unshift(picked);
+          $('edit-images-text').value = state.editingImages.join('\n');
+          renderEditingImages();
+          showToast('已設為封面圖', 'success', 1600);
+        }
+      });
+    });
+
     list.querySelectorAll('.edit-image-chip').forEach((chip) => {
-      resolveMediaObjectUrl(chip.dataset.previewUrl)
-        .then((objUrl) => {
-          if (!objUrl || !chip.isConnected) return;
-          const img = document.createElement('img');
-          img.src = objUrl;
-          chip.querySelector('span')?.replaceWith(img);
-        })
-        .catch(() => {});
+      const rawUrl = chip.dataset.previewUrl;
+      const fastCdn = getFastDriveImageUrl(rawUrl, 400);
+      const mount = (src, onErr) => {
+        if (!src || !chip.isConnected) return;
+        const img = document.createElement('img');
+        img.src = src;
+        if (onErr) img.onerror = onErr;
+        chip.querySelector('span:not(.edit-cover-tag)')?.replaceWith(img);
+      };
+      const key = window.OfflineDB.normalizeFileKey(rawUrl);
+      if (state.cachedFileKeys.has(key) || rawUrl.startsWith('demo://')) {
+        resolveMediaObjectUrl(rawUrl).then((u) => mount(u)).catch(() => {});
+      } else if (fastCdn) {
+        mount(fastCdn, () => {
+          resolveMediaObjectUrl(rawUrl)
+            .then((u) => {
+              const im = chip.querySelector('img');
+              if (im && u) im.src = u;
+            })
+            .catch(() => {});
+        });
+      } else {
+        resolveMediaObjectUrl(rawUrl).then((u) => mount(u)).catch(() => {});
+      }
     });
   }
 
@@ -1285,7 +1407,6 @@
 
     // 手機樹狀目錄抽屜
     $('btn-toggle-tree')?.addEventListener('click', openTreeDrawer);
-    $('btn-mobile-tree-pill')?.addEventListener('click', openTreeDrawer);
     $('btn-close-tree')?.addEventListener('click', closeTreeDrawer);
     $('tree-backdrop')?.addEventListener('click', closeTreeDrawer);
 
@@ -1322,10 +1443,6 @@
       $('search-input').value = '';
       $('btn-clear-search').classList.add('hidden');
       renderAll();
-    });
-
-    $('btn-batch-offline')?.addEventListener('click', () => {
-      batchDownloadItems(getFilteredItems());
     });
 
     $('btn-demo-reset')?.addEventListener('click', async () => {
@@ -1468,12 +1585,13 @@
       $('offline-modal').classList.add('hidden');
       await syncFromCloud(true);
     });
-    $('btn-offline-download-all')?.addEventListener('click', async () => {
-      $('offline-modal').classList.add('hidden');
-      await batchDownloadItems(state.items);
-    });
     $('btn-offline-clear')?.addEventListener('click', async () => {
-      if (!confirm('確定要清除本機已下載的圖片與 PDF 快取嗎？')) return;
+      const ok = await showConfirmDialog({
+        title: '清除離線快取',
+        message: '確定要清除本機已下載的圖片與 PDF 快取嗎？（雲端 Google Sheet 與檔案不會被刪除）',
+        confirmText: '確定清除'
+      });
+      if (!ok) return;
       await window.OfflineDB.clearAllFiles();
       state.objectUrlMap.forEach((u) => URL.revokeObjectURL(u));
       state.objectUrlMap.clear();

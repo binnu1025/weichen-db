@@ -192,46 +192,25 @@
                 type="search"
                 id="search-input"
                 class="search-input"
-                placeholder="搜尋產品、創辦人故事、使用心得、關鍵字..."
+                placeholder="搜尋產品、故事、心得、標籤..."
                 autocomplete="off"
               />
               <button id="btn-clear-search" class="search-clear hidden" type="button" aria-label="清除搜尋">
                 <svg viewBox="0 0 24 24" class="svg-ico-xs"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
               </button>
             </div>
-            <button id="btn-mobile-tree-pill" class="btn btn-outline btn-sm mobile-only" type="button">
-              <svg viewBox="0 0 24 24" class="svg-ico-sm"><path d="M3 6h18M7 12h14M11 18h10"/></svg>
-              <span>分類樹</span>
-            </button>
           </div>
 
           <!-- 手機快速大分類滑動列 -->
           <div id="mobile-cat-pills" class="pills-scroll mobile-only"></div>
 
-          <!-- 麵包屑 + 橫向「內容性質」切片（跨分類一鍵看所有故事/心得！） -->
-          <div class="breadcrumb-bar">
+          <!-- 麵包屑列（僅在進入特定分類/篩選時顯示，保持首頁清爽） -->
+          <div id="breadcrumb-bar" class="breadcrumb-bar hidden">
             <div id="breadcrumb-path" class="breadcrumb-path"></div>
-            <div class="breadcrumb-right">
-              <span id="result-count" class="result-count">0 篇</span>
-              <button id="btn-batch-offline" class="btn btn-sage btn-xs" type="button">
-                <svg viewBox="0 0 24 24" class="svg-ico-xs"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                <span>離線下載清單</span>
-              </button>
-            </div>
+            <span id="result-count" class="result-count">0 篇</span>
           </div>
 
           <div id="content-type-pills" class="pills-scroll content-type-pills"></div>
-
-          <!-- 批次離線下載進度條 -->
-          <div id="batch-progress" class="batch-progress hidden">
-            <div class="batch-progress-text">
-              <span id="batch-progress-label">正在離線下載...</span>
-              <span id="batch-progress-pct">0%</span>
-            </div>
-            <div class="progress-track">
-              <div id="batch-progress-bar" class="progress-fill" style="width: 0%"></div>
-            </div>
-          </div>
         </section>
 
         <!-- 3+1 精品社群圖文卡片牆 -->
@@ -452,9 +431,23 @@
         </p>
         <div class="offline-actions">
           <button id="btn-offline-sync-now" class="btn btn-primary btn-block" type="button">立即同步最新資料</button>
-          <button id="btn-offline-download-all" class="btn btn-sage btn-block" type="button">一鍵離線下載全部圖片與 PDF</button>
           <button id="btn-offline-clear" class="btn btn-danger-outline btn-block" type="button">清除圖片與 PDF 快取</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 自訂高質感確認彈窗（取代醜醜的瀏覽器原生 confirm） -->
+  <div id="confirm-modal" class="modal-backdrop confirm-backdrop hidden" role="alertdialog" aria-modal="true">
+    <div class="confirm-dialog">
+      <div class="confirm-icon-wrap" id="confirm-icon-wrap">
+        <svg viewBox="0 0 24 24" class="svg-ico"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+      </div>
+      <h3 id="confirm-title" class="confirm-title">確認操作</h3>
+      <p id="confirm-message" class="confirm-message"></p>
+      <div class="confirm-actions">
+        <button id="confirm-cancel-btn" class="btn btn-outline" type="button">取消</button>
+        <button id="confirm-ok-btn" class="btn btn-danger" type="button">確定刪除</button>
       </div>
     </div>
   </div>
