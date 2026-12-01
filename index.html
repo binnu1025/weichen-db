@@ -213,6 +213,10 @@
                 <svg viewBox="0 0 24 24" class="svg-ico-xs"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
               </button>
             </div>
+            <!-- 智慧搜尋與工具列 -->
+            <button id="btn-pack-mode" class="icon-btn" type="button" title="打包多篇分享合集" aria-label="打包多篇分享合集">
+              <svg viewBox="0 0 24 24" class="svg-ico"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+            </button>
             <!-- 手機版單欄雜誌 / 雙欄小紅書切換 -->
             <button id="btn-layout-toggle" class="icon-btn mobile-only" type="button" title="切換單欄 / 雙欄瀏覽" aria-label="切換單欄或雙欄瀏覽">
               <svg id="layout-toggle-svg" viewBox="0 0 24 24" class="svg-ico"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
@@ -258,6 +262,21 @@
       <svg viewBox="0 0 24 24" class="svg-ico"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
       <span>新增</span>
     </button>
+
+    <!-- 多篇打包分享合集底部浮動操作列 -->
+    <div id="pack-bar" class="pack-bar hidden">
+      <div class="pack-bar-inner">
+        <div class="pack-bar-top">
+          <span id="pack-count-label" class="pack-count">已選 0 篇（點擊卡片即可勾選）</span>
+          <button id="btn-pack-cancel" class="btn btn-ghost btn-xs" type="button">結束選擇</button>
+        </div>
+        <div class="pack-bar-controls">
+          <input type="text" id="pack-title-input" class="input pack-title-input" placeholder="合集標題（選填，例：換季保養精選）" />
+          <button id="btn-pack-share-line" class="btn btn-line btn-sm" type="button" disabled>分享合集到 LINE</button>
+          <button id="btn-pack-copy" class="btn btn-outline btn-sm" type="button" disabled>複製連結</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- ===================================================================

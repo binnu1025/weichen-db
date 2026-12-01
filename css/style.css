@@ -1988,3 +1988,181 @@ mark {
   box-shadow: var(--shadow-lg);
   white-space: nowrap;
 }
+
+/* ===== v2.6.0：YouTube 頁內播放、打包合集、多圖排序 ===== */
+
+/* YouTube 16:9 頁內嵌播 */
+.detail-video-box {
+  margin-bottom: 16px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #141a17;
+  box-shadow: var(--shadow-sm);
+}
+.video-aspect {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+.video-aspect iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.video-offline-note {
+  padding: 20px 16px;
+  text-align: center;
+  color: #cbd5e1;
+  font-size: 0.88rem;
+}
+
+/* 多圖左右排序按鈕 */
+.edit-image-order {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  display: flex;
+  gap: 3px;
+  z-index: 2;
+}
+.edit-order-btn {
+  width: 21px;
+  height: 21px;
+  border-radius: 6px;
+  border: none;
+  background: rgba(20, 26, 23, 0.74);
+  color: #fff;
+  font-size: 0.78rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.edit-order-btn:hover { background: var(--forest); }
+
+/* 多篇打包分享模式 */
+.icon-btn.active-mode {
+  background: var(--forest);
+  color: #fff;
+  border-color: var(--forest);
+}
+.story-card.pack-selectable {
+  cursor: pointer;
+}
+.story-card.pack-selected {
+  border-color: var(--forest);
+  box-shadow: 0 0 0 2.5px rgba(27, 67, 50, 0.25), var(--shadow-md);
+}
+.story-card.pack-disabled {
+  opacity: 0.45;
+}
+.pack-check-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 4;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: rgba(20, 26, 23, 0.55);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-sm);
+}
+.story-card.pack-selected .pack-check-badge {
+  background: var(--forest);
+  border-color: #fff;
+}
+
+.pack-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 300;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -8px 30px rgba(27, 67, 50, 0.12);
+  padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+}
+.pack-bar-inner {
+  max-width: 900px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pack-bar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pack-count {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--forest);
+}
+.pack-bar-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pack-title-input {
+  flex: 1;
+  min-width: 180px;
+  padding: 8px 12px;
+  font-size: 15px;
+}
+
+/* 公開合集閱讀頁 */
+.pack-public-header {
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.pack-public-title {
+  margin: 0 0 6px;
+  font-size: 1.45rem;
+  color: var(--forest);
+}
+.pack-public-sub {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+}
+.pack-toc-pills {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 12px 0 4px;
+  scrollbar-width: none;
+}
+.pack-toc-pills::-webkit-scrollbar { display: none; }
+.pack-article-card {
+  padding: 20px 0;
+  border-bottom: 1px solid var(--border);
+}
+.pack-article-card:last-of-type {
+  border-bottom: none;
+}
+.pack-article-num {
+  display: inline-block;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--gold-text);
+  background: var(--gold-soft);
+  padding: 2px 9px;
+  border-radius: 99px;
+  margin-bottom: 8px;
+}

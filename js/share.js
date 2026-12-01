@@ -166,12 +166,66 @@
     onNotify('已複製「單篇免密碼分享連結」，直接貼到 LINE 就能給朋友看！', 'success');
   }
 
+  /**
+   * 模式 C：多篇打包成「免密碼分享合集網址」
+   */
+  function buildPackShareUrl(items, customTitle = '') {
+    const valid = (items || []).filter((it) => it && it.allowShare && it.shareToken);
+    if (valid.length === 0) return '';
+    const base = window.location.origin + window.location.pathname;
+    const pairs = valid.map((it) => `${it.id}:${it.shareToken}`).join(',');
+    const params = new URLSearchParams();
+    params.set('pack', '1');
+    if (customTitle && customTitle.trim()) params.set('t', customTitle.trim());
+    params.set('items', pairs);
+    return `${base}?${params.toString()}`;
+  }
+
+  async function sharePackToLine(items, customTitle = '', onNotify = () => {}) {
+    const url = buildPackShareUrl(items, customTitle);
+    if (!url) {
+      onNotify('請至少選擇 1 篇允許公開分享的資料', 'warn');
+      return;
+    }
+    const title = (customTitle || '').trim() || `緯宸精選分享（共 ${items.length} 篇）`;
+    const listPreview = items
+      .slice(0, 5)
+      .map((it, idx) => `${idx + 1}. ${it.title}`)
+      .join('\n');
+    const text = `【${title}】\n${listPreview}\n\n點這裡一次看完整故事與照片：\n${url}`;
+    await copyText(url);
+
+    if (navigator.share) {
+      try {
+        await navigator.share({ title, text: `【${title}】\n${listPreview}`, url });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    openLineTextShare(text);
+    onNotify('已複製合集連結並開啟 LINE 分享！', 'success');
+  }
+
+  async function copyPackLink(items, customTitle = '', onNotify = () => {}) {
+    const url = buildPackShareUrl(items, customTitle);
+    if (!url) {
+      onNotify('請至少選擇 1 篇允許公開分享的資料', 'warn');
+      return;
+    }
+    await copyText(url);
+    onNotify(`已複製「${items.length} 篇精選合集連結」，直接貼到 LINE 就能分享！`, 'success');
+  }
+
   window.ShareHelper = {
     buildShareText,
     buildPublicShareUrl,
     copyText,
     shareMediaToLine,
     sharePublicLinkToLine,
-    copyPublicLink
+    copyPublicLink,
+    buildPackShareUrl,
+    sharePackToLine,
+    copyPackLink
   };
 })();

@@ -36,7 +36,9 @@
     searchQuery: '',
 
     editingImages: [],
-    isBatchDownloading: false
+    isBatchDownloading: false,
+    packMode: false,
+    packSelectedIds: []
   };
 
   const $ = (id) => document.getElementById(id);
@@ -50,6 +52,10 @@
     updateNetworkStatus();
 
     const params = new URLSearchParams(window.location.search);
+    if (params.get('pack') === '1' && params.get('items')) {
+      await initPublicPackView(params.get('items'), params.get('t') || '');
+      return;
+    }
     const shareId = params.get('share');
     const shareKey = params.get('k');
     if (shareId && shareKey) {
@@ -163,6 +169,19 @@
     const driveId = window.API.extractDriveId(urlOrId);
     if (!driveId) return '';
     return `https://lh3.googleusercontent.com/d/${driveId}=w${width}`;
+  }
+
+  function extractYouTubeId(url) {
+    const s = String(url || '').trim();
+    if (!s) return '';
+    const patterns = [
+      /(?:youtube\.com\/watch\?.*v=|youtu\.be\/|youtube\.com\/shorts\/|youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/
+    ];
+    for (const p of patterns) {
+      const m = s.match(p);
+      if (m && m[1]) return m[1];
+    }
+    return '';
   }
 
   function updateNetworkStatus() {
@@ -686,13 +705,22 @@
             <div class="editorial-quote-foot">${escapeHtml(item.product || item.category || '緯宸資料庫')}</div>
           </div>`;
 
+        const packIdx = state.packSelectedIds.indexOf(item.id);
+        const isPackSelected = state.packMode && packIdx >= 0;
+        const isPackDisabled = state.packMode && !item.allowShare;
+
         return `
-        <article class="story-card" data-id="${escapeHtml(item.id)}">
+        <article class="story-card ${state.packMode ? 'pack-selectable' : ''} ${isPackSelected ? 'pack-selected' : ''} ${isPackDisabled ? 'pack-disabled' : ''}" data-id="${escapeHtml(item.id)}">
           <div class="story-cover" data-lazy-cover="${escapeHtml(coverUrl)}" data-action="open">
             ${coverPlaceholderHtml}
+            ${
+              state.packMode && item.allowShare
+                ? `<div class="pack-check-badge">${isPackSelected ? packIdx + 1 : ''}</div>`
+                : ''
+            }
             <div class="cover-overlay-top">
               <div>
-                ${item.featured ? `<span class="badge badge-gold">${ICONS.star} 精選</span>` : ''}
+                ${!state.packMode && item.featured ? `<span class="badge badge-gold">${ICONS.star} 精選</span>` : ''}
               </div>
               <div>
                 ${cached && hasMedia ? `<span class="badge badge-offline">${ICONS.check} 可離線</span>` : ''}
@@ -751,7 +779,13 @@
       if (!item) return;
 
       card.querySelectorAll('[data-action="open"]').forEach((el) => {
-        el.addEventListener('click', () => openDetailModal(item));
+        el.addEventListener('click', () => {
+          if (state.packMode) {
+            togglePackSelect(item);
+            return;
+          }
+          openDetailModal(item);
+        });
       });
       card.querySelector('[data-action="share-line"]')?.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -990,6 +1024,43 @@
     localStorage.removeItem(DRAFT_KEY);
   }
 
+  function togglePackMode(forceOff = false) {
+    state.packMode = forceOff ? false : !state.packMode;
+    if (!state.packMode) {
+      state.packSelectedIds = [];
+      if ($('pack-title-input')) $('pack-title-input').value = '';
+    }
+    $('btn-pack-mode')?.classList.toggle('active-mode', state.packMode);
+    $('pack-bar')?.classList.toggle('hidden', !state.packMode);
+    if (isAdmin()) {
+      $('fab-add-item')?.classList.toggle('hidden', state.packMode);
+    }
+    updatePackBarUI();
+    renderStoryWall();
+  }
+
+  function togglePackSelect(item) {
+    if (!item.allowShare) {
+      showToast('此篇未開啟「允許公開分享」，無法加入外部合集', 'warn', 2000);
+      return;
+    }
+    const idx = state.packSelectedIds.indexOf(item.id);
+    if (idx >= 0) state.packSelectedIds.splice(idx, 1);
+    else state.packSelectedIds.push(item.id);
+    updatePackBarUI();
+    renderStoryWall();
+  }
+
+  function updatePackBarUI() {
+    const count = state.packSelectedIds.length;
+    if ($('pack-count-label')) {
+      $('pack-count-label').textContent =
+        count > 0 ? `已選 ${count} 篇（依序呈現於合集）` : '已選 0 篇（點擊卡片即可勾選）';
+    }
+    if ($('btn-pack-share-line')) $('btn-pack-share-line').disabled = count === 0;
+    if ($('btn-pack-copy')) $('btn-pack-copy').disabled = count === 0;
+  }
+
   // ===== 6. 詳情彈窗 =====
   async function openDetailModal(item) {
     const badges = $('detail-badges');
@@ -1023,7 +1094,8 @@
       <div class="actions-right">
         ${
           isAdmin()
-            ? `<button id="detail-edit-btn" class="btn btn-outline btn-sm" type="button">${ICONS.edit}<span>編輯</span></button>
+            ? `<button id="detail-feature-btn" class="btn ${item.featured ? 'btn-gold' : 'btn-outline'} btn-sm" type="button">${ICONS.star}<span>${item.featured ? '已精選' : '設精選'}</span></button>
+               <button id="detail-edit-btn" class="btn btn-outline btn-sm" type="button">${ICONS.edit}<span>編輯</span></button>
                <button id="detail-delete-btn" class="btn btn-danger-outline btn-sm" type="button">${ICONS.trash}<span>刪除</span></button>`
             : ''
         }
@@ -1043,6 +1115,24 @@
       await toggleFavorite(item.id);
       $('detail-fav-btn').innerHTML = `${ICONS.heart}<span>${state.favorites.has(item.id) ? '已收藏' : '加入最愛'}</span>`;
       renderAll();
+    });
+    $('detail-feature-btn')?.addEventListener('click', async () => {
+      const btn = $('detail-feature-btn');
+      btn.disabled = true;
+      try {
+        const updated = await window.API.saveItem({ ...item, featured: !item.featured });
+        item.featured = updated.featured;
+        const idx = state.items.findIndex((i) => i.id === updated.id);
+        if (idx >= 0) state.items[idx] = updated;
+        btn.className = `btn ${item.featured ? 'btn-gold' : 'btn-outline'} btn-sm`;
+        btn.innerHTML = `${ICONS.star}<span>${item.featured ? '已精選' : '設精選'}</span>`;
+        renderAll();
+        showToast(item.featured ? '已設為精選必看並置頂' : '已取消精選置頂', 'success', 1800);
+      } catch (err) {
+        showToast('更新失敗：' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
     });
     $('detail-edit-btn')?.addEventListener('click', () => {
       closeDetailModal();
@@ -1078,8 +1168,10 @@
     document.body.style.overflow = '';
   }
 
-  function buildItemDetailHtml(item, isPublicView) {
+  function buildItemDetailHtml(item, isPublicView, options = {}) {
+    const { hideFooterCard = false } = options;
     const imgCount = (item.images || []).length;
+    const ytId = extractYouTubeId(item.videoUrl);
     return `
       <h2 class="detail-title">${escapeHtml(item.title)}</h2>
 
@@ -1091,6 +1183,26 @@
                </div>
                ${imgCount > 1 && imgCount <= 12 ? '<div class="gallery-dots" id="detail-gallery-dots"></div>' : ''}
                ${imgCount > 1 ? '<div class="gallery-thumbs" id="detail-gallery-thumbs"></div>' : ''}
+             </div>`
+          : ''
+      }
+
+      ${
+        ytId
+          ? `<div class="detail-video-box">
+               ${
+                 navigator.onLine
+                   ? `<div class="video-aspect">
+                        <iframe
+                          src="https://www.youtube.com/embed/${escapeHtml(ytId)}?rel=0"
+                          title="${escapeHtml(item.title)}"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowfullscreen
+                          loading="lazy"
+                        ></iframe>
+                      </div>`
+                   : '<div class="video-offline-note">目前處於離線狀態，連網後即可於頁內直接播放 YouTube 影片</div>'
+               }
              </div>`
           : ''
       }
@@ -1108,10 +1220,10 @@
       }
 
       ${
-        item.pdfUrl || item.videoUrl || item.externalUrl
+        item.pdfUrl || (item.videoUrl && !ytId) || item.externalUrl
           ? `<div class="detail-resources">
                ${item.pdfUrl ? `<button class="btn btn-primary btn-sm" data-detail-act="open-pdf" type="button">${ICONS.file}<span>開啟 PDF 文件（可離線）</span></button>` : ''}
-               ${item.videoUrl ? `<button class="btn btn-outline btn-sm" data-detail-act="open-video" type="button">${ICONS.video}<span>觀看影片（需連網）</span></button>` : ''}
+               ${item.videoUrl && !ytId ? `<button class="btn btn-outline btn-sm" data-detail-act="open-video" type="button">${ICONS.video}<span>觀看影片（需連網）</span></button>` : ''}
                ${item.externalUrl ? `<a class="btn btn-outline btn-sm" href="${escapeHtml(item.externalUrl)}" target="_blank" rel="noopener">${ICONS.link}<span>開啟參考網頁</span></a>` : ''}
              </div>`
           : ''
@@ -1143,7 +1255,7 @@
       </div>
 
       ${
-        isPublicView
+        isPublicView && !hideFooterCard
           ? `<div class="public-footer-card">
                <img src="./icons/icon-192.png" alt="" class="public-footer-icon" />
                <div>
@@ -1397,6 +1509,94 @@
     }
   }
 
+  // ===== 7b. 多篇免密碼公開合集頁 (?pack=1&t=...&items=id1:k1,id2:k2) =====
+  async function initPublicPackView(itemsParam, customTitle) {
+    $('auth-view').classList.add('hidden');
+    $('main-view').classList.add('hidden');
+    $('public-share-view').classList.remove('hidden');
+
+    const box = $('public-share-content');
+    const pairs = String(itemsParam || '')
+      .split(',')
+      .map((p) => {
+        const [id, k] = p.split(':');
+        return id && k ? { id: id.trim(), k: k.trim() } : null;
+      })
+      .filter(Boolean);
+
+    if (pairs.length === 0) {
+      box.innerHTML = '<div class="empty-state"><h3>合集連結不完整</h3><p>請確認分享網址是否完整。</p></div>';
+      return;
+    }
+
+    const results = await Promise.allSettled(
+      pairs.map((p) => window.API.getPublicItem(p.id, p.k).then((item) => ({ item, ctx: { id: p.id, shareToken: p.k } })))
+    );
+    const loaded = results.filter((r) => r.status === 'fulfilled' && r.value).map((r) => r.value);
+
+    if (loaded.length === 0) {
+      box.innerHTML = '<div class="empty-state"><h3>無法開啟此合集</h3><p>合集內的文章可能已失效或關閉公開分享。</p></div>';
+      return;
+    }
+
+    const packTitle = (customTitle || '').trim() || `緯宸精選合集`;
+    document.title = `${packTitle} - ${(window.APP_CONFIG && window.APP_CONFIG.SITE_NAME) || '緯宸資料庫'}`;
+
+    box.innerHTML = `
+      <div class="pack-public-header">
+        <h1 class="pack-public-title">${escapeHtml(packTitle)}</h1>
+        <p class="pack-public-sub">為你精選 ${loaded.length} 篇分享故事與產品資料</p>
+        ${
+          loaded.length > 1
+            ? `<div class="pack-toc-pills">
+                 ${loaded
+                   .map(
+                     (entry, idx) =>
+                       `<button type="button" class="pill" data-scroll-article="pack-art-${idx}">${idx + 1}. ${escapeHtml(entry.item.product || entry.item.title)}</button>`
+                   )
+                   .join('')}
+               </div>`
+            : ''
+        }
+      </div>
+      <div id="pack-articles-list">
+        ${loaded
+          .map(
+            (entry, idx) => `
+          <section id="pack-art-${idx}" class="pack-article-card">
+            <div class="pack-article-num">精選 ${idx + 1} / ${loaded.length}</div>
+            <div class="story-kicker" style="margin-bottom:8px">
+              ${entry.item.product ? `<span class="badge badge-forest">${escapeHtml(entry.item.product)}</span>` : ''}
+              <span class="badge badge-sage">${escapeHtml(entry.item.contentType || '分享')}</span>
+            </div>
+            ${buildItemDetailHtml(entry.item, true, { hideFooterCard: true })}
+          </section>`
+          )
+          .join('')}
+      </div>
+      <div class="public-footer-card">
+        <img src="./icons/icon-192.png" alt="" class="public-footer-icon" />
+        <div>
+          <div class="public-footer-title">緯宸精選分享</div>
+          <div class="public-footer-desc">想了解更多使用細節或真實體驗，歡迎直接回覆 LINE 聊聊！</div>
+        </div>
+      </div>`;
+
+    box.querySelectorAll('[data-scroll-article]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = document.getElementById(btn.dataset.scrollArticle);
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    });
+
+    await Promise.allSettled(
+      loaded.map((entry, idx) => {
+        const sec = document.getElementById(`pack-art-${idx}`);
+        return sec ? wireItemDetailInteractions(sec, entry.item, entry.ctx) : Promise.resolve();
+      })
+    );
+  }
+
   // ===== 8. 手機極致友善：全螢幕 App 式編輯器 =====
   let editingTargetItem = null;
 
@@ -1537,6 +1737,14 @@
         (u, idx) => `
       <div class="edit-image-chip ${idx === 0 ? 'is-cover' : ''}" data-idx="${idx}" data-preview-url="${escapeHtml(u)}">
         <span>圖 ${idx + 1}</span>
+        ${
+          state.editingImages.length > 1
+            ? `<div class="edit-image-order">
+                 ${idx > 0 ? `<button type="button" class="edit-order-btn" data-move-idx="${idx}" data-move-dir="-1" title="往前移">‹</button>` : ''}
+                 ${idx < state.editingImages.length - 1 ? `<button type="button" class="edit-order-btn" data-move-idx="${idx}" data-move-dir="1" title="往後移">›</button>` : ''}
+               </div>`
+            : ''
+        }
         <button type="button" class="edit-image-remove" data-remove-idx="${idx}" title="移除此圖">✕</button>
         ${
           idx === 0
@@ -1547,12 +1755,30 @@
       )
       .join('');
 
+    list.querySelectorAll('[data-move-idx]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const idx = Number(btn.dataset.moveIdx);
+        const dir = Number(btn.dataset.moveDir);
+        const target = idx + dir;
+        if (target >= 0 && target < state.editingImages.length) {
+          const tmp = state.editingImages[idx];
+          state.editingImages[idx] = state.editingImages[target];
+          state.editingImages[target] = tmp;
+          $('edit-images-text').value = state.editingImages.join('\n');
+          renderEditingImages();
+          saveEditorDraft();
+        }
+      });
+    });
+
     list.querySelectorAll('.edit-image-remove').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         state.editingImages.splice(Number(btn.dataset.removeIdx), 1);
         $('edit-images-text').value = state.editingImages.join('\n');
         renderEditingImages();
+        saveEditorDraft();
       });
     });
 
@@ -1565,6 +1791,7 @@
           state.editingImages.unshift(picked);
           $('edit-images-text').value = state.editingImages.join('\n');
           renderEditingImages();
+          saveEditorDraft();
           showToast('已設為封面圖', 'success', 1600);
         }
       });
@@ -1723,6 +1950,24 @@
       localStorage.setItem(LAYOUT_KEY, next);
       applyMobileLayoutPreference();
       showToast(next === '2' ? '已切換為雙欄小紅書瀏覽' : '已切換為單欄雜誌大圖', 'info', 1600);
+    });
+
+    // 多篇打包分享合集模式
+    $('btn-pack-mode')?.addEventListener('click', () => togglePackMode());
+    $('btn-pack-cancel')?.addEventListener('click', () => togglePackMode(true));
+    $('btn-pack-share-line')?.addEventListener('click', () => {
+      const picked = state.packSelectedIds
+        .map((id) => state.items.find((i) => i.id === id))
+        .filter(Boolean);
+      const customTitle = $('pack-title-input')?.value || '';
+      window.ShareHelper.sharePackToLine(picked, customTitle, showToast);
+    });
+    $('btn-pack-copy')?.addEventListener('click', () => {
+      const picked = state.packSelectedIds
+        .map((id) => state.items.find((i) => i.id === id))
+        .filter(Boolean);
+      const customTitle = $('pack-title-input')?.value || '';
+      window.ShareHelper.copyPackLink(picked, customTitle, showToast);
     });
 
     $('btn-reset-filters')?.addEventListener('click', () => {
