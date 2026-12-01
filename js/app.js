@@ -28,7 +28,8 @@
     cachedFileKeys: new Set(),
     objectUrlMap: new Map(),
 
-    // 樹狀導覽與篩選狀態
+    // 雙主頻道與篩選狀態
+    activeChannel: 'stories',  // 'stories' (圖文故事牆) | 'audio' (語音錄音庫)
     quickMode: 'all',          // 'all' | 'featured' | 'favorites' | 'offline' | ''
     selectedCategory: '',      // '' = 全部大類
     selectedProduct: '',       // '' = 全部子產品/主題
@@ -195,6 +196,23 @@
       .split(/[\r\n,]+/)
       .map((s) => s.trim())
       .filter(Boolean);
+  }
+
+  function isAudioItem(item) {
+    if (!item) return false;
+    if (getItemAudios(item).length > 0) return true;
+    const types = splitMulti(item.contentType);
+    const cats = splitMulti(item.category);
+    return types.includes('錄音檔') || cats.includes('語音課程 / 錄音庫');
+  }
+
+  function getItemCoverTheme(item) {
+    const raw = String((item && item.product) || '').trim();
+    if (raw.startsWith('theme:')) return raw.slice(6);
+    if (item && ((item.category || '').includes('故事') || (item.contentType || '').includes('故事'))) {
+      return 'champagne';
+    }
+    return 'forest';
   }
 
   function renderStoryWithTimestamps(summary, hasAudio) {
@@ -454,16 +472,25 @@
     }
   }
 
-  // ===== 3. 動態建構分類目錄（支援單筆多分類複選計數） =====
+  function getChannelItems() {
+    return state.items.filter((it) =>
+      state.activeChannel === 'audio' ? isAudioItem(it) : !isAudioItem(it)
+    );
+  }
+
+  // ===== 3. 動態建構分類目錄（依目前主頻道顯示專屬分類與複選計數） =====
   function buildCategoryTree() {
-    const defaultCats = (window.APP_CONFIG && window.APP_CONFIG.DEFAULT_CATEGORIES) || [];
+    const defaultCats =
+      state.activeChannel === 'audio'
+        ? (window.APP_CONFIG && window.APP_CONFIG.AUDIO_CATEGORIES) || []
+        : (window.APP_CONFIG && window.APP_CONFIG.DEFAULT_CATEGORIES) || [];
     const treeMap = new Map();
 
     defaultCats.forEach((cat) => {
       treeMap.set(cat, { name: cat, count: 0 });
     });
 
-    for (const item of state.items) {
+    for (const item of getChannelItems()) {
       const cats = splitMulti(item.category);
       const effective = cats.length > 0 ? cats : ['其他分類'];
       effective.forEach((cat) => {
@@ -479,7 +506,7 @@
 
   function getFilteredItems() {
     const q = state.searchQuery.trim().toLowerCase();
-    return state.items
+    return getChannelItems()
       .filter((item) => {
         if (state.quickMode === 'featured' && !item.featured) return false;
         if (state.quickMode === 'favorites' && !state.favorites.has(item.id)) return false;
@@ -498,7 +525,6 @@
         if (q) {
           const hay = [
             item.title,
-            item.product,
             item.category,
             item.contentType,
             item.summary,
@@ -525,11 +551,30 @@
   }
 
   function renderTreeSidebar() {
-    // 快捷計數
-    $('count-quick-all').textContent = state.items.length;
-    $('count-quick-featured').textContent = state.items.filter((i) => i.featured).length;
-    $('count-quick-favorites').textContent = state.items.filter((i) => state.favorites.has(i.id)).length;
-    $('count-quick-offline').textContent = state.items.filter((i) => isItemCachedOffline(i)).length;
+    // 雙主頻道計數與切換狀態
+    const storyItems = state.items.filter((i) => !isAudioItem(i));
+    const audioItems = state.items.filter((i) => isAudioItem(i));
+    if ($('count-channel-stories')) $('count-channel-stories').textContent = storyItems.length;
+    if ($('count-channel-audio')) $('count-channel-audio').textContent = audioItems.length;
+    document.querySelectorAll('.channel-tab').forEach((tab) => {
+      tab.classList.toggle('active', tab.dataset.channel === state.activeChannel);
+    });
+
+    // 錄音區隱藏無意義的單/雙欄切換按鈕，並調整搜尋框提示文字
+    const isAudio = state.activeChannel === 'audio';
+    $('btn-layout-toggle')?.classList.toggle('hidden', isAudio);
+    if ($('search-input')) {
+      $('search-input').placeholder = isAudio
+        ? '搜尋錄音標題、講者、課程關鍵字...'
+        : '搜尋產品、421故事、心得、標籤...';
+    }
+
+    // 快捷計數（依目前主頻道計算）
+    const curPool = getChannelItems();
+    $('count-quick-all').textContent = curPool.length;
+    $('count-quick-featured').textContent = curPool.filter((i) => i.featured).length;
+    $('count-quick-favorites').textContent = curPool.filter((i) => state.favorites.has(i.id)).length;
+    $('count-quick-offline').textContent = curPool.filter((i) => isItemCachedOffline(i)).length;
 
     document.querySelectorAll('.tree-quick-btn').forEach((btn) => {
       const isAct = !state.selectedCategory && !state.selectedProduct && state.quickMode === btn.dataset.quick;
@@ -604,11 +649,31 @@
     const bar = $('breadcrumb-bar');
     const el = $('breadcrumb-path');
     const parts = [];
+    const isAudio = state.activeChannel === 'audio';
 
-    const isAtRootAll = !state.selectedCategory && !state.selectedProduct && state.quickMode === 'all';
+    const isAtRootAll = !isAudio && !state.selectedCategory && !state.selectedProduct && state.quickMode === 'all';
     if (bar) bar.classList.toggle('hidden', isAtRootAll);
     if (isAtRootAll) {
       el.innerHTML = '';
+      return;
+    }
+
+    if (isAudio) {
+      parts.push('<button type="button" class="crumb-btn" data-crumb="root">語音錄音庫</button>');
+      if (state.selectedCategory) {
+        parts.push('<span class="crumb-sep">/</span>');
+        parts.push(`<span class="crumb-current">${escapeHtml(state.selectedCategory)}</span>`);
+      } else if (state.quickMode && state.quickMode !== 'all') {
+        const quickLabels = { featured: '精選必聽', favorites: '我的最愛', offline: '已離線保存' };
+        parts.push('<span class="crumb-sep">/</span>');
+        parts.push(`<span class="crumb-current">${quickLabels[state.quickMode] || ''}</span>`);
+      }
+      el.innerHTML = parts.join('');
+      el.querySelector('[data-crumb="root"]')?.addEventListener('click', () => {
+        state.quickMode = 'all';
+        state.selectedCategory = '';
+        renderAll();
+      });
       return;
     }
 
@@ -648,11 +713,17 @@
   }
 
   function renderContentTypePills() {
-    const defaultTypes = (window.APP_CONFIG && window.APP_CONFIG.CONTENT_TYPES) || [];
-    const usedTypes = state.items.flatMap((i) => splitMulti(i.contentType));
-    const allTypes = Array.from(new Set([...defaultTypes, ...usedTypes]));
-
     const wrap = $('content-type-pills');
+    // 語音錄音庫本身就是錄音，不需多佔一排「內容性質」膠囊，省出更多空間給錄音清單
+    if (state.activeChannel === 'audio') {
+      wrap.innerHTML = '';
+      wrap.classList.add('hidden');
+      return;
+    }
+    wrap.classList.remove('hidden');
+    const defaultTypes = ((window.APP_CONFIG && window.APP_CONFIG.CONTENT_TYPES) || []).filter((t) => t !== '錄音檔');
+    const usedTypes = getChannelItems().flatMap((i) => splitMulti(i.contentType)).filter((t) => t !== '錄音檔');
+    const allTypes = Array.from(new Set([...defaultTypes, ...usedTypes]));
     wrap.innerHTML =
       `<button type="button" class="pill pill-gold ${!state.selectedContentType ? 'active' : ''}" data-ctype="">全部性質</button>` +
       allTypes
@@ -690,30 +761,39 @@
     empty.classList.add('hidden');
     grid.classList.remove('hidden');
 
+    // 語音錄音庫：改用極簡緊湊 Podcast 條列式版面（手機一屏看 6~7 集，點 ▶ 原地開播！）
+    if (state.activeChannel === 'audio') {
+      grid.classList.add('podcast-list-mode');
+      grid.classList.remove('mobile-two-col');
+      renderPodcastList(grid, filtered);
+      return;
+    }
+
+    grid.classList.remove('podcast-list-mode');
+    applyMobileLayoutPreference();
+
     const q = state.searchQuery.trim();
     const admin = isAdmin();
 
     grid.innerHTML = filtered
-      .map((item, idx) => {
+      .map((item) => {
         const imgCount = (item.images || []).length;
         const coverUrl = imgCount > 0 ? item.images[0] : '';
         const cached = isItemCachedOffline(item);
         const isFav = state.favorites.has(item.id);
         const hasMedia = imgCount > 0 || Boolean(item.pdfUrl);
 
-        // 無照片時呈現精品雜誌金句封面
-        const isWarmTone =
-          (item.category || '').includes('故事') ||
-          (item.contentType || '').includes('故事') ||
-          idx % 2 === 1;
+        // 無照片時套用使用者選擇的 6 款標準雜誌封面背板
+        const themeId = getItemCoverTheme(item);
         const quoteExcerpt =
           (item.summary || '').replace(/\s+/g, ' ').trim() || item.title;
+        const firstCat = splitMulti(item.category)[0] || '緯宸資料庫';
 
         const coverPlaceholderHtml = `
-          <div class="editorial-quote-cover ${isWarmTone ? 'warm' : ''}">
+          <div class="editorial-quote-cover theme-${escapeHtml(themeId)}">
             <div class="editorial-quote-mark">“</div>
             <div class="editorial-quote-excerpt">${escapeHtml(quoteExcerpt)}</div>
-            <div class="editorial-quote-foot">${escapeHtml(item.product || item.category || '緯宸資料庫')}</div>
+            <div class="editorial-quote-foot">${escapeHtml(firstCat)}</div>
           </div>`;
 
         const packIdx = state.packSelectedIds.indexOf(item.id);
@@ -831,6 +911,119 @@
     });
 
     hydrateLazyCovers(grid);
+  }
+
+  // ===== 4b. 語音錄音庫：極簡 Podcast 條列式渲染 =====
+  function renderPodcastList(grid, items) {
+    const q = state.searchQuery.trim();
+    const admin = isAdmin();
+
+    grid.innerHTML = items
+      .map((item) => {
+        const audios = getItemAudios(item);
+        const firstKey = audios[0] ? window.OfflineDB.normalizeFileKey(audios[0]) : '';
+        const resumeSec = firstKey && window.AudioPlayer ? window.AudioPlayer.getTrackProgress(firstKey) : 0;
+        const cats = splitMulti(item.category).filter((c) => c !== '語音課程 / 錄音庫');
+        const catLabel = cats[0] || '語音課程';
+        const tagsStr = (item.tags || []).slice(0, 3).map((t) => `#${t}`).join(' ');
+        const isFav = state.favorites.has(item.id);
+        const packIdx = state.packSelectedIds.indexOf(item.id);
+        const isPackSelected = state.packMode && packIdx >= 0;
+
+        return `
+        <article class="podcast-row ${isPackSelected ? 'pack-selected' : ''}" data-id="${escapeHtml(item.id)}" data-audio-key="${escapeHtml(firstKey)}" data-audio-item-id="${escapeHtml(item.id)}">
+          ${
+            state.packMode && item.allowShare
+              ? `<button type="button" class="podcast-play-btn" data-action="pack-pick">${isPackSelected ? packIdx + 1 : '＋'}</button>`
+              : `<button type="button" class="podcast-play-btn" data-action="quick-play" aria-label="播放錄音">
+                   <svg viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                 </button>`
+          }
+          <div class="podcast-main" data-action="open">
+            <div class="podcast-title-line">
+              <span class="podcast-title">${highlightText(item.title, q)}</span>
+              ${audios.length > 1 ? `<span class="podcast-segs">${audios.length} 段</span>` : ''}
+            </div>
+            <div class="podcast-meta-line">
+              <span class="podcast-cat-dot">${escapeHtml(catLabel)}</span>
+              ${resumeSec > 3 ? `<span>· 聽到 ${window.AudioPlayer.formatTime(resumeSec)}</span>` : ''}
+              ${tagsStr ? `<span>· ${highlightText(tagsStr, q)}</span>` : ''}
+            </div>
+          </div>
+          <div class="podcast-actions">
+            ${
+              item.allowShare
+                ? `<button class="mini-ico-btn" data-action="share-link" type="button" title="分享錄音連結">${ICONS.link}</button>`
+                : ''
+            }
+            ${
+              admin
+                ? `<button class="mini-ico-btn" data-action="edit" type="button" title="編輯">${ICONS.edit}</button>`
+                : ''
+            }
+            <button class="mini-ico-btn ${isFav ? 'active-fav' : ''}" data-action="fav" type="button" title="我的最愛">${ICONS.heart}</button>
+          </div>
+        </article>`;
+      })
+      .join('');
+
+    grid.querySelectorAll('.podcast-row').forEach((row) => {
+      const item = state.items.find((i) => i.id === row.dataset.id);
+      if (!item) return;
+
+      row.querySelector('[data-action="quick-play"]')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const audios = getItemAudios(item);
+        if (audios.length === 0) {
+          openDetailModal(item);
+          return;
+        }
+        const playlist = audios.map((u, idx) => ({
+          url: u,
+          title: audios.length > 1 ? `錄音 ${idx + 1} · ${item.title}` : item.title
+        }));
+        window.AudioPlayer?.playTrack({
+          url: playlist[0].url,
+          title: playlist[0].title,
+          subtitle: splitMulti(item.category)[0] || '緯宸錄音庫',
+          itemId: item.id,
+          playlist,
+          playlistIdx: 0,
+          onNotify: showToast
+        });
+      });
+
+      row.querySelector('[data-action="pack-pick"]')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePackSelect(item);
+      });
+
+      row.querySelector('[data-action="open"]')?.addEventListener('click', () => {
+        if (state.packMode) {
+          togglePackSelect(item);
+          return;
+        }
+        openDetailModal(item);
+      });
+
+      row.querySelector('[data-action="share-link"]')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.ShareHelper.sharePublicLinkToLine(item, showToast);
+      });
+
+      row.querySelector('[data-action="edit"]')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openEditorModal(item);
+      });
+
+      row.querySelector('[data-action="fav"]')?.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await toggleFavorite(item.id);
+        renderAll();
+      });
+    });
+
+    window.AudioPlayer?.syncTrackCards();
   }
 
   async function hydrateLazyCovers(container) {
@@ -1015,6 +1208,7 @@
     if (editingTargetItem) return; // 編輯既有資料不覆蓋新文章草稿
     const draft = {
       title: $('edit-title').value,
+      product: 'theme:' + ($('edit-cover-theme')?.value || 'forest'),
       category: $('edit-category').value,
       contentType: $('edit-content-type').value,
       tags: $('edit-tags').value,
@@ -1613,21 +1807,27 @@
       });
     }
 
-    // 錄音播放卡片 & 內文時間軸秒跳
+    // 錄音播放卡片 & 內文時間軸秒跳（多段自動連播）
     const audios = getItemAudios(item);
     if (audios.length > 0 && window.AudioPlayer) {
       window.AudioPlayer.syncTrackCards();
+      const playlist = audios.map((u, i) => ({
+        url: u,
+        title: audios.length > 1 ? `錄音 ${i + 1} · ${item.title}` : item.title
+      }));
       container.querySelectorAll('[data-play-audio-idx]').forEach((el) => {
         el.addEventListener('click', () => {
           const idx = Number(el.dataset.playAudioIdx);
-          const aUrl = audios[idx];
-          if (!aUrl) return;
+          const entry = playlist[idx];
+          if (!entry) return;
           window.AudioPlayer.playTrack({
-            url: aUrl,
-            title: audios.length > 1 ? `錄音 ${idx + 1} · ${item.title}` : item.title,
-            subtitle: item.category || '緯宸錄音庫',
+            url: entry.url,
+            title: entry.title,
+            subtitle: splitMulti(item.category)[0] || '緯宸錄音庫',
             itemId: item.id,
             publicContext,
+            playlist,
+            playlistIdx: idx,
             onNotify: showToast
           });
         });
@@ -1810,17 +2010,23 @@
     const src = isEdit ? item : draft;
     $('editor-draft-banner')?.classList.toggle('hidden', !draft);
 
+    const isInAudioChannel = !isEdit && state.activeChannel === 'audio';
     const defaultCat =
       (src && src.category) ||
       state.selectedCategory ||
-      ((window.APP_CONFIG && window.APP_CONFIG.DEFAULT_CATEGORIES && window.APP_CONFIG.DEFAULT_CATEGORIES[0]) || '營養保健（紐崔萊）');
-    const defaultType = (src && src.contentType) || state.selectedContentType || '421故事';
+      (isInAudioChannel
+        ? '產品課程'
+        : (window.APP_CONFIG && window.APP_CONFIG.DEFAULT_CATEGORIES && window.APP_CONFIG.DEFAULT_CATEGORIES[0]) || '營養保健（紐崔萊）');
+    const defaultType =
+      (src && src.contentType) ||
+      (isInAudioChannel ? '錄音檔' : state.selectedContentType || '421故事');
 
     $('edit-id').value = isEdit ? item.id : '';
     $('edit-share-token').value = isEdit ? item.shareToken || '' : '';
     $('edit-title').value = (src && src.title) || '';
     $('edit-category').value = defaultCat;
     $('edit-content-type').value = defaultType;
+    $('edit-cover-theme').value = src ? getItemCoverTheme(src) : 'forest';
     $('edit-tags').value = isEdit
       ? (item.tags || []).join(', ')
       : (draft && draft.tags) || '';
@@ -1852,6 +2058,7 @@
 
     renderEditorCategoryChips();
     renderEditorTypeChips();
+    renderEditorCoverThemes();
     renderEditorTagChips();
     renderEditingImages();
     renderEditingVideos();
@@ -1868,9 +2075,14 @@
   }
 
   function renderEditorCategoryChips() {
-    const defaultCats = (window.APP_CONFIG && window.APP_CONFIG.DEFAULT_CATEGORIES) || [];
+    const storyCats = (window.APP_CONFIG && window.APP_CONFIG.DEFAULT_CATEGORIES) || [];
+    const audioCats = (window.APP_CONFIG && window.APP_CONFIG.AUDIO_CATEGORIES) || [];
     const existingCats = state.items.flatMap((i) => splitMulti(i.category));
-    const cats = Array.from(new Set([...defaultCats, ...existingCats]));
+    const ordered =
+      state.activeChannel === 'audio'
+        ? [...audioCats, ...storyCats, ...existingCats]
+        : [...storyCats, ...audioCats, ...existingCats];
+    const cats = Array.from(new Set(ordered));
     const selected = splitMulti($('edit-category').value);
 
     const wrap = $('editor-category-chips');
@@ -1889,6 +2101,34 @@
         else list.push(val);
         $('edit-category').value = list.join(', ');
         renderEditorCategoryChips();
+        saveEditorDraft();
+      });
+    });
+  }
+
+  function renderEditorCoverThemes() {
+    const grid = $('editor-cover-theme-grid');
+    if (!grid) return;
+    const themes = (window.APP_CONFIG && window.APP_CONFIG.TEXT_COVER_THEMES) || [
+      { id: 'forest', name: '植萃森林' },
+      { id: 'champagne', name: '香檳暖棕' },
+      { id: 'midnight', name: '午夜深藍' },
+      { id: 'editorial', name: '珍珠極簡' },
+      { id: 'burgundy', name: '暮光酒紅' },
+      { id: 'slate', name: '莫蘭迪霧灰' }
+    ];
+    const current = $('edit-cover-theme')?.value || 'forest';
+    grid.innerHTML = themes
+      .map(
+        (t) =>
+          `<button type="button" class="theme-swatch-btn sw-${escapeHtml(t.id)} ${current === t.id ? 'active' : ''}" data-pick-theme="${escapeHtml(t.id)}">${escapeHtml(t.name)}</button>`
+      )
+      .join('');
+
+    grid.querySelectorAll('[data-pick-theme]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        $('edit-cover-theme').value = btn.dataset.pickTheme;
+        renderEditorCoverThemes();
         saveEditorDraft();
       });
     });
@@ -2440,6 +2680,24 @@
     $('btn-close-tree')?.addEventListener('click', closeTreeDrawer);
     $('tree-backdrop')?.addEventListener('click', closeTreeDrawer);
 
+    // 雙主頻道切換（圖文故事牆 ⇄ 語音錄音庫）
+    document.querySelectorAll('.channel-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const nextCh = tab.dataset.channel;
+        if (nextCh === state.activeChannel) {
+          closeTreeDrawer();
+          return;
+        }
+        state.activeChannel = nextCh;
+        state.quickMode = 'all';
+        state.selectedCategory = '';
+        state.selectedContentType = '';
+        closeTreeDrawer();
+        renderAll();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    });
+
     // 側欄快捷視圖
     document.querySelectorAll('.tree-quick-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2848,12 +3106,14 @@
         finalAudios.push(pendingAudioUrl);
       }
 
+      const chosenTheme = $('edit-cover-theme')?.value || 'forest';
+
       const payload = {
         id: $('edit-id').value.trim(),
         shareToken: $('edit-share-token').value.trim(),
         title: $('edit-title').value.trim(),
-        product: editingTargetItem ? editingTargetItem.product || '' : '',
-        category: splitMulti($('edit-category').value).join(', ') || '營養保健（紐崔萊）',
+        product: 'theme:' + chosenTheme,
+        category: splitMulti($('edit-category').value).join(', ') || (state.activeChannel === 'audio' ? '產品課程' : '營養保健（紐崔萊）'),
         contentType: splitMulti($('edit-content-type').value).join(', ') || '421故事',
         tags: splitMulti($('edit-tags').value),
         summary: $('edit-summary').value.trim(),

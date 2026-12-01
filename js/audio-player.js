@@ -16,7 +16,7 @@
   const audio = new Audio();
   audio.preload = 'metadata';
 
-  let currentTrack = null; // { key, url, title, subtitle, itemId, publicContext }
+  let currentTrack = null; // { key, url, title, subtitle, itemId, publicContext, playlist, playlistIdx }
   let currentBlobUrl = '';
   let lastSavedSec = 0;
   let isLoadingTrack = false;
@@ -84,13 +84,16 @@
   }
 
   function syncTrackCards() {
-    document.querySelectorAll('.audio-track-card[data-audio-key]').forEach((card) => {
+    document.querySelectorAll('[data-audio-key]').forEach((card) => {
       const key = card.dataset.audioKey;
-      const isCurrent = Boolean(currentTrack && currentTrack.key === key);
+      const itemId = card.dataset.audioItemId || '';
+      const isCurrent = Boolean(
+        currentTrack && (currentTrack.key === key || (itemId && currentTrack.itemId === itemId))
+      );
       const isPlayingNow = isCurrent && !audio.paused && !isLoadingTrack;
       card.classList.toggle('is-playing', isPlayingNow);
 
-      const btn = card.querySelector('.audio-track-play');
+      const btn = card.querySelector('.audio-track-play, .podcast-play-btn');
       if (btn) {
         btn.innerHTML = isPlayingNow ? CARD_PAUSE_SVG : CARD_PLAY_SVG;
         btn.setAttribute('aria-label', isPlayingNow ? '暫停錄音' : '播放錄音');
@@ -201,7 +204,7 @@
     });
   }
 
-  async function playTrack({ url, title, subtitle = '', itemId = '', publicContext = null, startAt = null, onNotify = () => {} }) {
+  async function playTrack({ url, title, subtitle = '', itemId = '', publicContext = null, startAt = null, playlist = null, playlistIdx = 0, onNotify = () => {} }) {
     const key = window.OfflineDB.normalizeFileKey(url);
     if (!key) return;
 
@@ -219,7 +222,7 @@
       return;
     }
 
-    currentTrack = { key, url, title: title || '語音錄音', subtitle, itemId, publicContext };
+    currentTrack = { key, url, title: title || '語音錄音', subtitle, itemId, publicContext, playlist, playlistIdx, onNotify };
     isLoadingTrack = true;
     updateUI();
 
@@ -338,7 +341,28 @@
       updateUI();
     });
     audio.addEventListener('ended', () => {
-      if (currentTrack) saveTrackProgress(currentTrack.key, 0);
+      if (currentTrack) {
+        saveTrackProgress(currentTrack.key, 0);
+        // 若同篇文章有多段錄音，自動無縫連播下一段！
+        if (
+          Array.isArray(currentTrack.playlist) &&
+          currentTrack.playlistIdx + 1 < currentTrack.playlist.length
+        ) {
+          const nextIdx = currentTrack.playlistIdx + 1;
+          const nextEntry = currentTrack.playlist[nextIdx];
+          playTrack({
+            url: nextEntry.url,
+            title: nextEntry.title,
+            subtitle: currentTrack.subtitle,
+            itemId: currentTrack.itemId,
+            publicContext: currentTrack.publicContext,
+            playlist: currentTrack.playlist,
+            playlistIdx: nextIdx,
+            onNotify: currentTrack.onNotify
+          });
+          return;
+        }
+      }
       updateUI();
     });
 

@@ -12,7 +12,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./css/style.css?v=3.1.3" />
+  <link rel="stylesheet" href="./css/style.css?v=3.2.0" />
 
   <!-- Google 一鍵登入 SDK（連網載入，不影響離線啟動） -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -163,6 +163,20 @@
           </div>
           <button id="btn-close-tree" class="icon-btn mobile-only" type="button" aria-label="關閉目錄">
             <svg viewBox="0 0 24 24" class="svg-ico"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+
+        <!-- 兩大並列主頻道切換：圖文故事牆 ⇄ 語音錄音庫 -->
+        <div class="channel-switcher" id="channel-switcher" role="tablist" aria-label="主頻道切換">
+          <button type="button" class="channel-tab active" data-channel="stories">
+            <svg viewBox="0 0 24 24" class="svg-ico-sm"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <span>圖文故事</span>
+            <em id="count-channel-stories">0</em>
+          </button>
+          <button type="button" class="channel-tab" data-channel="audio">
+            <svg viewBox="0 0 24 24" class="svg-ico-sm"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+            <span>語音課程</span>
+            <em id="count-channel-audio">0</em>
           </button>
         </div>
 
@@ -358,6 +372,16 @@
             rows="6"
             placeholder="在這裡輕鬆輸入你的 421 故事、使用心得或產品亮點..."
           ></textarea>
+        </div>
+
+        <!-- 純文字封面背板模板（無照片時顯示） -->
+        <div id="editor-cover-theme-wrap" class="form-field">
+          <div class="field-head-row">
+            <span>純文字封面背板（未上傳照片時套用）</span>
+            <span class="field-hint">點擊切換質感背板</span>
+          </div>
+          <div id="editor-cover-theme-grid" class="theme-swatch-grid"></div>
+          <input type="hidden" id="edit-cover-theme" value="forest" />
         </div>
 
         <!-- 多張照片上傳（超大拇指好點區） -->
@@ -742,13 +766,13 @@
   </div>
 
   <!-- 應用程式模組 -->
-  <script src="./config.js?v=3.1.3"></script>
-  <script src="./js/db.js?v=3.1.3"></script>
-  <script src="./js/demo-data.js?v=3.1.3"></script>
-  <script src="./js/api.js?v=3.1.3"></script>
-  <script src="./js/share.js?v=3.1.3"></script>
-  <script src="./js/viewer.js?v=3.1.3"></script>
-  <script src="./js/audio-player.js?v=3.1.3"></script>
-  <script src="./js/app.js?v=3.1.3"></script>
+  <script src="./config.js?v=3.2.0"></script>
+  <script src="./js/db.js?v=3.2.0"></script>
+  <script src="./js/demo-data.js?v=3.2.0"></script>
+  <script src="./js/api.js?v=3.2.0"></script>
+  <script src="./js/share.js?v=3.2.0"></script>
+  <script src="./js/viewer.js?v=3.2.0"></script>
+  <script src="./js/audio-player.js?v=3.2.0"></script>
+  <script src="./js/app.js?v=3.2.0"></script>
 </body>
 </html>

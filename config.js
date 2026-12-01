@@ -2,7 +2,7 @@
  * 緯宸資料庫 - 系統設定檔
  */
 window.APP_CONFIG = {
-  APP_VERSION: 'v3.1.3',
+  APP_VERSION: 'v3.2.0',
   SITE_NAME: '緯宸資料庫',
   SITE_SUBTITLE: '產品資料・421故事・錄音庫',
 
@@ -12,15 +12,28 @@ window.APP_CONFIG = {
   // Google 一鍵登入用的 OAuth 2.0 用戶端 ID（用於管理員 Gmail 登入）
   GOOGLE_CLIENT_ID: '35037211215-9tut24q9ehob385144g4rvl28gl2mc2k.apps.googleusercontent.com',
 
-  // 預設大分類（建立資料時可複選；Google Sheet 新增其他分類也會自動顯示）
+  // 圖文故事區大分類（建立資料時可複選）
   DEFAULT_CATEGORIES: [
     '營養保健（紐崔萊）',
     '居家科技',
     '美容保養（雅芝）',
     '家潔用品',
     '品牌與事業故事',
-    '語音課程 / 錄音庫',
     '團隊工具與活動'
+  ],
+
+  // 語音錄音庫專屬大分類（也會相容原有的產品分類）
+  AUDIO_CATEGORIES: [
+    '產品課程',
+    'OPP與制度',
+    '成功思維',
+    '領導培訓',
+    '團隊會議',
+    '營養保健（紐崔萊）',
+    '居家科技',
+    '美容保養（雅芝）',
+    '家潔用品',
+    '品牌與事業故事'
   ],
 
   // 內容性質選項（建立資料時可複選）
@@ -33,6 +46,16 @@ window.APP_CONFIG = {
     '圖片DM',
     '影片連結',
     'PDF手冊'
+  ],
+
+  // 純文字文章標準封面背板模板（無照片時顯示）
+  TEXT_COVER_THEMES: [
+    { id: 'forest', name: '植萃森林' },
+    { id: 'champagne', name: '香檳暖棕' },
+    { id: 'midnight', name: '午夜深藍' },
+    { id: 'editorial', name: '珍珠極簡' },
+    { id: 'burgundy', name: '暮光酒紅' },
+    { id: 'slate', name: '莫蘭迪霧灰' }
   ],
 
   // 圖片上傳自動壓縮設定（省手機流量與離線空間）

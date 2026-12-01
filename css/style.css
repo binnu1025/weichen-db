@@ -2698,3 +2698,217 @@ body.has-mini-player .content-pane {
   accent-color: var(--gold);
   cursor: pointer;
 }
+
+/* ===== v3.2.0：雙主頻道切換器、Podcast 緊湊條列、6 款純文字封面背板 ===== */
+
+/* 漢堡選單 / 側欄頂部雙主頻道切換 */
+.channel-switcher {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  margin-bottom: 14px;
+}
+.channel-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 9px 6px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.channel-tab em {
+  font-style: normal;
+  font-size: 0.7rem;
+  font-weight: 700;
+  opacity: 0.72;
+}
+.channel-tab.active {
+  background: var(--forest);
+  color: #fff;
+  box-shadow: var(--shadow-xs);
+}
+.channel-tab.active em {
+  color: #f6e0ae;
+  opacity: 1;
+}
+
+/* 語音錄音庫專屬：極簡緊湊 Podcast 條列式版面（手機一屏看 6~7 集） */
+.story-wall-grid.podcast-list-mode {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.podcast-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-xs);
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+}
+.podcast-row.is-playing {
+  border-color: var(--gold);
+  background: #fdfbf6;
+  box-shadow: 0 0 0 2px rgba(197, 157, 95, 0.2);
+}
+.podcast-row.pack-selected {
+  border-color: var(--forest);
+  box-shadow: 0 0 0 2px rgba(27, 67, 50, 0.22);
+}
+.podcast-play-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: none;
+  background: var(--forest);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: transform 0.12s, background 0.15s;
+}
+.podcast-play-btn:active { transform: scale(0.93); }
+.podcast-row.is-playing .podcast-play-btn {
+  background: var(--gold);
+}
+.podcast-play-btn svg {
+  width: 17px;
+  height: 17px;
+  fill: #fff;
+  stroke: none;
+}
+.podcast-main {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.podcast-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.podcast-title {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.podcast-segs {
+  flex-shrink: 0;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: var(--gold-soft);
+  color: var(--gold-text);
+}
+.podcast-meta-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.podcast-cat-dot {
+  color: var(--forest);
+  font-weight: 700;
+}
+.podcast-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+/* 6 款純文字精品封面背板模板 */
+.editorial-quote-cover.theme-forest {
+  background: linear-gradient(145deg, #1b4332 0%, #2d6a4f 68%, #3c7c5f 100%);
+  color: #f7f5f0;
+}
+.editorial-quote-cover.theme-champagne {
+  background: linear-gradient(145deg, #4b3d2b 0%, #7a6142 65%, #a18259 100%);
+  color: #fdfbf7;
+}
+.editorial-quote-cover.theme-midnight {
+  background: linear-gradient(145deg, #102036 0%, #1c3557 65%, #2b4d78 100%);
+  color: #f4f7fb;
+}
+.editorial-quote-cover.theme-editorial {
+  background: linear-gradient(145deg, #fcfaf5 0%, #f3ede2 100%);
+  color: #1f2421;
+  box-shadow: inset 0 0 0 1px rgba(27, 67, 50, 0.14);
+}
+.editorial-quote-cover.theme-editorial .editorial-quote-excerpt {
+  color: #1f2421;
+}
+.editorial-quote-cover.theme-editorial .editorial-quote-foot {
+  color: #525954;
+}
+.editorial-quote-cover.theme-burgundy {
+  background: linear-gradient(145deg, #471c29 0%, #6e2d40 65%, #8d4256 100%);
+  color: #fdf7f8;
+}
+.editorial-quote-cover.theme-slate {
+  background: linear-gradient(145deg, #27323d 0%, #3d4d5c 65%, #566878 100%);
+  color: #f4f6f8;
+}
+
+/* 編輯器 6 款背板視覺挑選器 */
+.theme-swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.theme-swatch-btn {
+  position: relative;
+  height: 46px;
+  border-radius: 12px;
+  border: 2px solid transparent;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.14s, border-color 0.14s;
+}
+.theme-swatch-btn.active {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px rgba(197, 157, 95, 0.35);
+  transform: translateY(-1px);
+}
+.theme-swatch-btn.sw-forest { background: linear-gradient(135deg, #1b4332, #2d6a4f); color: #fff; }
+.theme-swatch-btn.sw-champagne { background: linear-gradient(135deg, #4b3d2b, #8d714d); color: #fff; }
+.theme-swatch-btn.sw-midnight { background: linear-gradient(135deg, #102036, #24436b); color: #fff; }
+.theme-swatch-btn.sw-editorial { background: linear-gradient(135deg, #fcfaf5, #efe8da); color: #1b4332; border-color: var(--border-strong); }
+.theme-swatch-btn.sw-editorial.active { border-color: var(--gold); }
+.theme-swatch-btn.sw-burgundy { background: linear-gradient(135deg, #471c29, #7d364a); color: #fff; }
+.theme-swatch-btn.sw-slate { background: linear-gradient(135deg, #27323d, #4c5e6f); color: #fff; }
