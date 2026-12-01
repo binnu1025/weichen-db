@@ -190,7 +190,7 @@
           </button>
         </div>
 
-        <div class="tree-divider">分類樹狀圖</div>
+        <div class="tree-divider">分類目錄</div>
         <nav id="tree-nav-container" class="tree-nav-list"></nav>
         <div class="tree-version-footer">緯宸資料庫 · <span data-app-version></span></div>
       </aside>
@@ -317,39 +317,38 @@
         <!-- 標題 -->
         <label class="form-field">
           <span>標題 <em class="req">*</em></span>
-          <input type="text" id="edit-title" class="input input-lg" placeholder="例：益之源淨水器・喝水習慣改變的真實心得" required />
+          <input type="text" id="edit-title" class="input input-lg" placeholder="例：易潔劑洗茶杯・一泡就亮分享" required />
         </label>
 
-        <!-- 第一層大分類：一鍵點選膠囊 -->
+        <!-- 大分類：一鍵複選膠囊 -->
         <div class="form-field">
-          <span>第一層：大分類（點選或自行輸入）</span>
+          <div class="field-head-row">
+            <span>分類（可複選）</span>
+            <span class="field-hint">點擊多選或取消</span>
+          </div>
           <div id="editor-category-chips" class="quick-chip-grid"></div>
-          <input type="text" id="edit-category" class="input" placeholder="或輸入自訂大分類..." />
+          <input type="text" id="edit-category" class="input" placeholder="已選分類（也可手動輸入，逗號分隔）" />
         </div>
 
-        <!-- 第二層產品/主題：依所選大分類動態推薦膠囊 -->
+        <!-- 內容性質：一鍵複選膠囊 -->
         <div class="form-field">
-          <span>第二層：產品名稱 / 故事主題</span>
-          <div id="editor-product-chips" class="quick-chip-grid"></div>
-          <input type="text" id="edit-product" class="input" placeholder="例：益之源淨水器、創辦人故事、DOUBLE X..." />
-        </div>
-
-        <!-- 第三層內容性質：一鍵點選膠囊 -->
-        <div class="form-field">
-          <span>內容性質</span>
+          <div class="field-head-row">
+            <span>內容性質（可複選）</span>
+            <span class="field-hint">點擊多選或取消</span>
+          </div>
           <div id="editor-type-chips" class="quick-chip-grid"></div>
-          <input type="hidden" id="edit-content-type" value="使用心得" />
+          <input type="hidden" id="edit-content-type" value="421故事" />
         </div>
 
         <!-- 故事 / 心得打字區（附手機快速插入模板按鈕） -->
         <div class="form-field">
           <div class="field-head-row">
-            <span>使用心得 / 故事 / 重點說明</span>
+            <span>421故事 / 重點說明</span>
             <span class="field-hint">支援離線搜尋與分享文案</span>
           </div>
           <div class="text-helper-bar">
             <button type="button" class="helper-chip" data-insert="【緣起與困擾】\n">＋緣起</button>
-            <button type="button" class="helper-chip" data-insert="\n【使用心得】\n">＋使用心得</button>
+            <button type="button" class="helper-chip" data-insert="\n【體驗感受】\n">＋體驗感受</button>
             <button type="button" class="helper-chip" data-insert="\n【分享重點】\n• ">＋重點條列</button>
             <button type="button" class="helper-chip" data-insert="\n──────────\n">＋分隔線</button>
           </div>
@@ -357,7 +356,7 @@
             id="edit-summary"
             class="textarea story-textarea"
             rows="6"
-            placeholder="在這裡輕鬆輸入你的分享故事、使用心得或產品亮點..."
+            placeholder="在這裡輕鬆輸入你的 421 故事、使用心得或產品亮點..."
           ></textarea>
         </div>
 
@@ -388,11 +387,15 @@
           </details>
         </div>
 
-        <!-- 標籤 -->
-        <label class="form-field">
-          <span>搜尋標籤（用逗號分隔）</span>
-          <input type="text" id="edit-tags" class="input" placeholder="例：過敏, 換季, 新人必看, 環保" />
-        </label>
+        <!-- 標籤（支援快速點選複選常用標籤 + 自由輸入） -->
+        <div class="form-field">
+          <div class="field-head-row">
+            <span>產品與搜尋標籤（可複選或輸入，逗號分隔）</span>
+            <span class="field-hint">例：易潔劑, 淨水器, 過敏</span>
+          </div>
+          <div id="editor-tag-chips" class="quick-chip-grid"></div>
+          <input type="text" id="edit-tags" class="input" placeholder="例：易潔劑, 淨水器, DOUBLE X, 新人必看" />
+        </div>
 
         <!-- PDF / 影片 / 參考連結（可摺疊保持畫面清爽，有內容自動展開） -->
         <details id="editor-media-fold" class="media-links-fold">

@@ -204,6 +204,16 @@
       .replace(/"/g, '&quot;');
   }
 
+  function splitMulti(val) {
+    if (Array.isArray(val)) {
+      return val.map((s) => String(s || '').trim()).filter(Boolean);
+    }
+    return String(val || '')
+      .split(/[,，、\r\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
   function highlightText(text, query) {
     const safe = escapeHtml(text);
     const q = (query || '').trim();
@@ -400,27 +410,24 @@
     }
   }
 
-  // ===== 3. 動態建構三層樹狀結構 =====
+  // ===== 3. 動態建構分類目錄（支援單筆多分類複選計數） =====
   function buildCategoryTree() {
     const defaultCats = (window.APP_CONFIG && window.APP_CONFIG.DEFAULT_CATEGORIES) || [];
     const treeMap = new Map();
 
     defaultCats.forEach((cat) => {
-      treeMap.set(cat, { name: cat, count: 0, products: new Map() });
+      treeMap.set(cat, { name: cat, count: 0 });
     });
 
     for (const item of state.items) {
-      const cat = (item.category || '').trim() || '其他分類';
-      if (!treeMap.has(cat)) {
-        treeMap.set(cat, { name: cat, count: 0, products: new Map() });
-      }
-      const node = treeMap.get(cat);
-      node.count++;
-
-      const prod = (item.product || '').trim();
-      if (prod) {
-        node.products.set(prod, (node.products.get(prod) || 0) + 1);
-      }
+      const cats = splitMulti(item.category);
+      const effective = cats.length > 0 ? cats : ['其他分類'];
+      effective.forEach((cat) => {
+        if (!treeMap.has(cat)) {
+          treeMap.set(cat, { name: cat, count: 0 });
+        }
+        treeMap.get(cat).count++;
+      });
     }
 
     return Array.from(treeMap.values());
@@ -434,9 +441,15 @@
         if (state.quickMode === 'favorites' && !state.favorites.has(item.id)) return false;
         if (state.quickMode === 'offline' && !isItemCachedOffline(item)) return false;
 
-        if (state.selectedCategory && (item.category || '其他分類') !== state.selectedCategory) return false;
-        if (state.selectedProduct && (item.product || '') !== state.selectedProduct) return false;
-        if (state.selectedContentType && (item.contentType || '') !== state.selectedContentType) return false;
+        if (state.selectedCategory) {
+          const itemCats = splitMulti(item.category);
+          const effective = itemCats.length > 0 ? itemCats : ['其他分類'];
+          if (!effective.includes(state.selectedCategory)) return false;
+        }
+        if (state.selectedContentType) {
+          const itemTypes = splitMulti(item.contentType);
+          if (!itemTypes.includes(state.selectedContentType)) return false;
+        }
 
         if (q) {
           const hay = [
@@ -484,52 +497,18 @@
 
     nav.innerHTML = tree
       .map((cat) => {
-        const products = Array.from(cat.products.entries()).sort((a, b) => b[1] - a[1]);
-        const isExpanded = state.expandedCategories.has(cat.name) || state.selectedCategory === cat.name;
-        const isCatActive = state.selectedCategory === cat.name && !state.selectedProduct;
-
+        const isCatActive = state.selectedCategory === cat.name;
         return `
-        <div class="tree-group ${isExpanded ? 'expanded' : ''}" data-tree-cat="${escapeHtml(cat.name)}">
+        <div class="tree-group" data-tree-cat="${escapeHtml(cat.name)}">
           <div class="tree-parent-row ${isCatActive ? 'active' : ''}">
-            <button type="button" class="tree-chevron-btn" data-toggle-cat="${escapeHtml(cat.name)}" aria-label="展開或收合">
-              ${products.length > 0 ? ICONS.chevron : ''}
-            </button>
-            <button type="button" class="tree-parent-btn" data-select-cat="${escapeHtml(cat.name)}">
+            <button type="button" class="tree-parent-btn" style="padding-left:11px" data-select-cat="${escapeHtml(cat.name)}">
               <span class="tree-label-ellipsis">${escapeHtml(cat.name)}</span>
               <span class="tree-count">${cat.count}</span>
             </button>
           </div>
-          ${
-            products.length > 0
-              ? `<div class="tree-children">
-                   ${products
-                     .map(([pName, pCount]) => {
-                       const isProdActive =
-                         state.selectedCategory === cat.name && state.selectedProduct === pName;
-                       return `
-                       <button type="button" class="tree-child-btn ${isProdActive ? 'active' : ''}"
-                         data-select-cat="${escapeHtml(cat.name)}" data-select-prod="${escapeHtml(pName)}">
-                         <span class="tree-label-ellipsis">${escapeHtml(pName)}</span>
-                         <span class="tree-count">${pCount}</span>
-                       </button>`;
-                     })
-                     .join('')}
-                 </div>`
-              : ''
-          }
         </div>`;
       })
       .join('');
-
-    nav.querySelectorAll('[data-toggle-cat]').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const cat = btn.dataset.toggleCat;
-        if (state.expandedCategories.has(cat)) state.expandedCategories.delete(cat);
-        else state.expandedCategories.add(cat);
-        renderTreeSidebar();
-      });
-    });
 
     nav.querySelectorAll('.tree-parent-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -537,18 +516,6 @@
         state.quickMode = '';
         state.selectedCategory = cat;
         state.selectedProduct = '';
-        state.expandedCategories.add(cat);
-        closeTreeDrawer();
-        renderAll();
-      });
-    });
-
-    nav.querySelectorAll('.tree-child-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.quickMode = '';
-        state.selectedCategory = btn.dataset.selectCat;
-        state.selectedProduct = btn.dataset.selectProd;
-        state.expandedCategories.add(state.selectedCategory);
         closeTreeDrawer();
         renderAll();
       });
@@ -638,7 +605,7 @@
 
   function renderContentTypePills() {
     const defaultTypes = (window.APP_CONFIG && window.APP_CONFIG.CONTENT_TYPES) || [];
-    const usedTypes = state.items.map((i) => i.contentType).filter(Boolean);
+    const usedTypes = state.items.flatMap((i) => splitMulti(i.contentType));
     const allTypes = Array.from(new Set([...defaultTypes, ...usedTypes]));
 
     const wrap = $('content-type-pills');
@@ -735,8 +702,14 @@
 
           <div class="story-body" data-action="open">
             <div class="story-kicker">
-              ${item.product ? `<span class="badge badge-forest">${highlightText(item.product, q)}</span>` : ''}
-              <span class="badge badge-sage">${escapeHtml(item.contentType || '分享')}</span>
+              ${splitMulti(item.category)
+                .slice(0, 2)
+                .map((c) => `<span class="badge badge-forest">${highlightText(c, q)}</span>`)
+                .join('')}
+              ${splitMulti(item.contentType)
+                .slice(0, 2)
+                .map((t) => `<span class="badge badge-sage">${escapeHtml(t)}</span>`)
+                .join('')}
             </div>
             <h3 class="story-title">${highlightText(item.title, q)}</h3>
             ${item.summary ? `<p class="story-excerpt">${highlightText(item.summary, q)}</p>` : ''}
@@ -992,7 +965,6 @@
     const draft = {
       title: $('edit-title').value,
       category: $('edit-category').value,
-      product: $('edit-product').value,
       contentType: $('edit-content-type').value,
       tags: $('edit-tags').value,
       summary: $('edit-summary').value,
@@ -1068,9 +1040,8 @@
     const footer = $('detail-footer');
 
     badges.innerHTML = [
-      item.category ? `<span class="badge badge-muted">${escapeHtml(item.category)}</span>` : '',
-      item.product ? `<span class="badge badge-forest">${escapeHtml(item.product)}</span>` : '',
-      `<span class="badge badge-sage">${escapeHtml(item.contentType || '分享')}</span>`
+      ...splitMulti(item.category).map((c) => `<span class="badge badge-forest">${escapeHtml(c)}</span>`),
+      ...splitMulti(item.contentType).map((t) => `<span class="badge badge-sage">${escapeHtml(t)}</span>`)
     ].join('');
 
     body.innerHTML = buildItemDetailHtml(item, false);
@@ -1613,14 +1584,12 @@
       (src && src.category) ||
       state.selectedCategory ||
       ((window.APP_CONFIG && window.APP_CONFIG.DEFAULT_CATEGORIES && window.APP_CONFIG.DEFAULT_CATEGORIES[0]) || '營養保健（紐崔萊）');
-    const defaultProd = (src && src.product) || (!isEdit ? state.selectedProduct : '') || '';
-    const defaultType = (src && src.contentType) || state.selectedContentType || '使用心得';
+    const defaultType = (src && src.contentType) || state.selectedContentType || '421故事';
 
     $('edit-id').value = isEdit ? item.id : '';
     $('edit-share-token').value = isEdit ? item.shareToken || '' : '';
     $('edit-title').value = (src && src.title) || '';
     $('edit-category').value = defaultCat;
-    $('edit-product').value = defaultProd;
     $('edit-content-type').value = defaultType;
     $('edit-tags').value = isEdit
       ? (item.tags || []).join(', ')
@@ -1645,8 +1614,8 @@
     $('edit-pdf-upload-status').textContent = '';
 
     renderEditorCategoryChips();
-    renderEditorProductChips();
     renderEditorTypeChips();
+    renderEditorTagChips();
     renderEditingImages();
 
     $('editor-modal').classList.remove('hidden');
@@ -1661,67 +1630,91 @@
 
   function renderEditorCategoryChips() {
     const defaultCats = (window.APP_CONFIG && window.APP_CONFIG.DEFAULT_CATEGORIES) || [];
-    const existingCats = state.items.map((i) => i.category).filter(Boolean);
+    const existingCats = state.items.flatMap((i) => splitMulti(i.category));
     const cats = Array.from(new Set([...defaultCats, ...existingCats]));
-    const current = $('edit-category').value.trim();
+    const selected = splitMulti($('edit-category').value);
 
     const wrap = $('editor-category-chips');
     wrap.innerHTML = cats
       .map(
-        (c) => `<button type="button" class="pick-chip ${current === c ? 'active' : ''}" data-pick-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`
+        (c) => `<button type="button" class="pick-chip ${selected.includes(c) ? 'active' : ''}" data-pick-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`
       )
       .join('');
 
     wrap.querySelectorAll('.pick-chip').forEach((btn) => {
       btn.addEventListener('click', () => {
-        $('edit-category').value = btn.dataset.pickCat;
+        const val = btn.dataset.pickCat;
+        const list = splitMulti($('edit-category').value);
+        const idx = list.indexOf(val);
+        if (idx >= 0) list.splice(idx, 1);
+        else list.push(val);
+        $('edit-category').value = list.join(', ');
         renderEditorCategoryChips();
-        renderEditorProductChips();
-      });
-    });
-  }
-
-  function renderEditorProductChips() {
-    const cat = $('edit-category').value.trim();
-    const suggestedMap = (window.APP_CONFIG && window.APP_CONFIG.SUGGESTED_PRODUCTS) || {};
-    const suggested = suggestedMap[cat] || [];
-    const fromItems = state.items
-      .filter((i) => !cat || i.category === cat)
-      .map((i) => i.product)
-      .filter(Boolean);
-    const prods = Array.from(new Set([...fromItems, ...suggested]));
-    const current = $('edit-product').value.trim();
-
-    const wrap = $('editor-product-chips');
-    wrap.innerHTML = prods
-      .map(
-        (p) => `<button type="button" class="pick-chip ${current === p ? 'active' : ''}" data-pick-prod="${escapeHtml(p)}">${escapeHtml(p)}</button>`
-      )
-      .join('');
-
-    wrap.querySelectorAll('.pick-chip').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        $('edit-product').value = btn.dataset.pickProd;
-        renderEditorProductChips();
+        saveEditorDraft();
       });
     });
   }
 
   function renderEditorTypeChips() {
-    const types = (window.APP_CONFIG && window.APP_CONFIG.CONTENT_TYPES) || [];
-    const current = $('edit-content-type').value.trim();
+    const defaultTypes = (window.APP_CONFIG && window.APP_CONFIG.CONTENT_TYPES) || [];
+    const selected = splitMulti($('edit-content-type').value);
+    const allTypes = Array.from(new Set([...defaultTypes, ...selected]));
     const wrap = $('editor-type-chips');
 
-    wrap.innerHTML = types
+    wrap.innerHTML = allTypes
       .map(
-        (t) => `<button type="button" class="pick-chip ${current === t ? 'active' : ''}" data-pick-type="${escapeHtml(t)}">${escapeHtml(t)}</button>`
+        (t) => `<button type="button" class="pick-chip ${selected.includes(t) ? 'active' : ''}" data-pick-type="${escapeHtml(t)}">${escapeHtml(t)}</button>`
       )
       .join('');
 
     wrap.querySelectorAll('.pick-chip').forEach((btn) => {
       btn.addEventListener('click', () => {
-        $('edit-content-type').value = btn.dataset.pickType;
+        const val = btn.dataset.pickType;
+        const list = splitMulti($('edit-content-type').value);
+        const idx = list.indexOf(val);
+        if (idx >= 0) list.splice(idx, 1);
+        else list.push(val);
+        $('edit-content-type').value = list.join(', ');
         renderEditorTypeChips();
+        saveEditorDraft();
+      });
+    });
+  }
+
+  function renderEditorTagChips() {
+    const wrap = $('editor-tag-chips');
+    if (!wrap) return;
+    const freq = new Map();
+    state.items.forEach((it) => {
+      (it.tags || []).forEach((t) => freq.set(t, (freq.get(t) || 0) + 1));
+    });
+    const topTags = Array.from(freq.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 12)
+      .map(([k]) => k);
+
+    if (topTags.length === 0) {
+      wrap.innerHTML = '';
+      return;
+    }
+
+    const selected = splitMulti($('edit-tags').value);
+    wrap.innerHTML = topTags
+      .map(
+        (t) => `<button type="button" class="pick-chip ${selected.includes(t) ? 'active' : ''}" data-pick-tag="${escapeHtml(t)}">#${escapeHtml(t)}</button>`
+      )
+      .join('');
+
+    wrap.querySelectorAll('.pick-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.dataset.pickTag;
+        const list = splitMulti($('edit-tags').value);
+        const idx = list.indexOf(val);
+        if (idx >= 0) list.splice(idx, 1);
+        else list.push(val);
+        $('edit-tags').value = list.join(', ');
+        renderEditorTagChips();
+        saveEditorDraft();
       });
     });
   }
@@ -2006,11 +1999,8 @@
     $('editor-delete-btn')?.addEventListener('click', async () => {
       if (editingTargetItem) await confirmAndDeleteItem(editingTargetItem);
     });
-    $('edit-category')?.addEventListener('input', () => {
-      renderEditorCategoryChips();
-      renderEditorProductChips();
-    });
-    $('edit-product')?.addEventListener('input', renderEditorProductChips);
+    $('edit-category')?.addEventListener('input', renderEditorCategoryChips);
+    $('edit-tags')?.addEventListener('input', renderEditorTagChips);
 
     // 故事快捷段落插入按鈕
     document.querySelectorAll('.helper-chip').forEach((btn) => {
@@ -2086,13 +2076,10 @@
         id: $('edit-id').value.trim(),
         shareToken: $('edit-share-token').value.trim(),
         title: $('edit-title').value.trim(),
-        product: $('edit-product').value.trim(),
-        category: $('edit-category').value.trim() || '營養保健（紐崔萊）',
-        contentType: $('edit-content-type').value.trim() || '使用心得',
-        tags: $('edit-tags')
-          .value.split(/[,，、]+/)
-          .map((s) => s.trim())
-          .filter(Boolean),
+        product: editingTargetItem ? editingTargetItem.product || '' : '',
+        category: splitMulti($('edit-category').value).join(', ') || '營養保健（紐崔萊）',
+        contentType: splitMulti($('edit-content-type').value).join(', ') || '421故事',
+        tags: splitMulti($('edit-tags').value),
         summary: $('edit-summary').value.trim(),
         images: imagesFromText,
         pdfUrl: $('edit-pdf-url').value.trim(),
