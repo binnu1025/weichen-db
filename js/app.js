@@ -1660,7 +1660,10 @@
 
     // 頂部與懸浮按鈕
     $('btn-sync')?.addEventListener('click', () => syncFromCloud(true));
-    $('btn-offline-mgr')?.addEventListener('click', openOfflineModal);
+    $('btn-open-offline-from-account')?.addEventListener('click', () => {
+      $('account-modal').classList.add('hidden');
+      openOfflineModal();
+    });
     $('btn-add-item')?.addEventListener('click', () => openEditorModal(null));
     $('fab-add-item')?.addEventListener('click', () => openEditorModal(null));
     $('btn-empty-add')?.addEventListener('click', () => openEditorModal(null));

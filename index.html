@@ -130,10 +130,6 @@
           <button id="btn-sync" class="icon-btn" type="button" title="同步最新資料" aria-label="同步最新資料">
             <svg viewBox="0 0 24 24" class="svg-ico"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
           </button>
-          <button id="btn-offline-mgr" class="icon-btn" type="button" title="離線空間管理" aria-label="離線空間管理">
-            <svg viewBox="0 0 24 24" class="svg-ico"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            <span id="offline-count-badge" class="mini-badge hidden">0</span>
-          </button>
           <button id="btn-add-item" class="btn btn-primary btn-sm desktop-add-btn hidden" type="button">
             <svg viewBox="0 0 24 24" class="svg-ico-sm"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             <span>新增資料</span>
@@ -495,7 +491,10 @@
           <div class="account-name" id="account-name">緯宸</div>
           <div class="account-email" id="account-email"></div>
         </div>
-        <button id="btn-logout" class="btn btn-danger-outline btn-block" type="button">登出此裝置</button>
+        <div class="offline-actions">
+          <button id="btn-open-offline-from-account" class="btn btn-outline btn-block" type="button">離線空間與快取管理</button>
+          <button id="btn-logout" class="btn btn-danger-outline btn-block" type="button">登出此裝置</button>
+        </div>
         <div class="version-footnote">目前版本：<span data-app-version></span></div>
       </div>
     </div>
