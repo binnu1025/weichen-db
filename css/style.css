@@ -1160,14 +1160,20 @@ mark {
   position: relative;
   border-radius: 16px;
   overflow: hidden;
-  background: #171d1a;
-  aspect-ratio: 16 / 10;
+  background: #f2efe8;
+  min-height: 220px;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: zoom-in;
 }
-.gallery-main img { width: 100%; height: 100%; object-fit: contain; }
+.gallery-main img {
+  width: 100%;
+  height: auto;
+  max-height: 74vh;
+  object-fit: contain;
+  display: block;
+}
 .gallery-thumbs {
   display: flex;
   gap: 8px;
@@ -1176,8 +1182,8 @@ mark {
   padding-bottom: 4px;
 }
 .gallery-thumb {
-  width: 74px;
-  height: 54px;
+  width: 60px;
+  height: 60px;
   border-radius: 10px;
   overflow: hidden;
   border: 2px solid transparent;
@@ -1828,6 +1834,9 @@ mark {
   .story-wall-grid.mobile-two-col .story-actions { padding: 7px 9px 8px; }
   .story-wall-grid.mobile-two-col .badge { font-size: 0.66rem; padding: 2px 7px; }
   .story-wall-grid.mobile-two-col .mini-ico-btn { width: 28px; height: 28px; }
+  .modal-body { padding: 14px 12px; }
+  .gallery-main { border-radius: 12px; }
+  .gallery-main img { max-height: 76vh; }
   .lightbox-tip { display: none; }
 }
 
