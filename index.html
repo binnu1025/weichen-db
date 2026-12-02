@@ -16,7 +16,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./css/style.css?v=3.5.1" />
+  <link rel="stylesheet" href="./css/style.css?v=3.5.2" />
 
   <!-- Google 一鍵登入 SDK（連網載入，不影響離線啟動） -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -736,17 +736,23 @@
         <span id="pdf-title" class="pdf-title">PDF 文件</span>
       </div>
       <div class="pdf-controls">
-        <button id="pdf-prev" class="pdf-ctrl-btn" type="button">上一頁</button>
-        <span id="pdf-page-info" class="pdf-page-info">1 / 1</span>
-        <button id="pdf-next" class="pdf-ctrl-btn" type="button">下一頁</button>
-        <button id="pdf-zoom-out" class="pdf-ctrl-btn" type="button">－</button>
-        <button id="pdf-zoom-in" class="pdf-ctrl-btn" type="button">＋</button>
-        <a id="pdf-open-external" class="pdf-ctrl-btn" target="_blank" rel="noopener">下載</a>
+        <button id="pdf-zoom-out" class="pdf-ctrl-btn" type="button" aria-label="縮小">－</button>
+        <button id="pdf-zoom-reset" class="pdf-ctrl-btn pdf-zoom-pct" type="button" title="點擊回到 100%">100%</button>
+        <button id="pdf-zoom-in" class="pdf-ctrl-btn" type="button" aria-label="放大">＋</button>
+        <a id="pdf-open-external" class="pdf-ctrl-btn" target="_blank" rel="noopener">雲端</a>
       </div>
     </div>
-    <div class="pdf-stage">
+    <div id="pdf-stage" class="pdf-stage">
       <div id="pdf-status" class="pdf-status">正在載入 PDF...</div>
       <canvas id="pdf-canvas" class="pdf-canvas hidden"></canvas>
+    </div>
+    <div class="pdf-bottom-bar">
+      <button id="pdf-prev" class="pdf-nav-btn" type="button">‹ 上一頁</button>
+      <form id="pdf-jump-form" class="pdf-jump-wrap">
+        <input id="pdf-page-input" class="pdf-page-input" type="number" min="1" value="1" inputmode="numeric" aria-label="跳轉頁數" />
+        <span id="pdf-page-total" class="pdf-page-total">/ 1</span>
+      </form>
+      <button id="pdf-next" class="pdf-nav-btn" type="button">下一頁 ›</button>
     </div>
   </div>
 
@@ -773,13 +779,13 @@
   </div>
 
   <!-- 應用程式模組 -->
-  <script src="./config.js?v=3.5.1"></script>
-  <script src="./js/db.js?v=3.5.1"></script>
-  <script src="./js/demo-data.js?v=3.5.1"></script>
-  <script src="./js/api.js?v=3.5.1"></script>
-  <script src="./js/share.js?v=3.5.1"></script>
-  <script src="./js/viewer.js?v=3.5.1"></script>
-  <script src="./js/audio-player.js?v=3.5.1"></script>
-  <script src="./js/app.js?v=3.5.1"></script>
+  <script src="./config.js?v=3.5.2"></script>
+  <script src="./js/db.js?v=3.5.2"></script>
+  <script src="./js/demo-data.js?v=3.5.2"></script>
+  <script src="./js/api.js?v=3.5.2"></script>
+  <script src="./js/share.js?v=3.5.2"></script>
+  <script src="./js/viewer.js?v=3.5.2"></script>
+  <script src="./js/audio-player.js?v=3.5.2"></script>
+  <script src="./js/app.js?v=3.5.2"></script>
 </body>
 </html>

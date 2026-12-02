@@ -119,9 +119,54 @@
   // ===== PDF.js 離線翻頁閱讀器 =====
   let pdfDoc = null;
   let pdfPageNum = 1;
-  let pdfScale = 1.25;
+  let pdfScale = 1.0;
   let pdfRendering = false;
   let pdfBlobUrl = '';
+  const pdfDocCache = new Map(); // 同次瀏覽記憶已開過的 PDF（重開 0 秒秒開！）
+
+  function updatePdfControlsUI() {
+    const zoomBtn = document.getElementById('pdf-zoom-reset');
+    if (zoomBtn) {
+      zoomBtn.textContent = `${Math.round(pdfScale * 100)}%`;
+    }
+    const pageInput = document.getElementById('pdf-page-input');
+    const pageTotal = document.getElementById('pdf-page-total');
+    const prevBtn = document.getElementById('pdf-prev');
+    const nextBtn = document.getElementById('pdf-next');
+    const total = pdfDoc ? pdfDoc.numPages : 1;
+    if (pageInput) {
+      pageInput.value = String(pdfPageNum);
+      pageInput.max = String(total);
+    }
+    if (pageTotal) pageTotal.textContent = `/ ${total}`;
+    if (prevBtn) prevBtn.disabled = !pdfDoc || pdfPageNum <= 1;
+    if (nextBtn) nextBtn.disabled = !pdfDoc || pdfPageNum >= total;
+  }
+
+  function stepPdfPage(delta) {
+    if (!pdfDoc) return;
+    const next = Math.max(1, Math.min(pdfDoc.numPages, pdfPageNum + delta));
+    if (next !== pdfPageNum) {
+      pdfPageNum = next;
+      const stage = document.getElementById('pdf-stage');
+      if (stage) stage.scrollTop = 0;
+      renderPdfPage();
+    }
+  }
+
+  function jumpToPdfPage(targetPage) {
+    if (!pdfDoc) return;
+    const n = parseInt(targetPage, 10);
+    if (!Number.isFinite(n)) {
+      updatePdfControlsUI();
+      return;
+    }
+    const clamped = Math.max(1, Math.min(pdfDoc.numPages, n));
+    pdfPageNum = clamped;
+    const stage = document.getElementById('pdf-stage');
+    if (stage) stage.scrollTop = 0;
+    renderPdfPage();
+  }
 
   async function openPdfViewer(source, title = 'PDF 文件') {
     const modal = document.getElementById('pdf-modal');
@@ -142,16 +187,18 @@
       pdfBlobUrl = URL.createObjectURL(source);
       openExternalBtn.href = pdfBlobUrl;
       openExternalBtn.download = title.endsWith('.pdf') ? title : `${title}.pdf`;
+      openExternalBtn.textContent = '下載';
       openExternalBtn.removeAttribute('target');
     } else {
       openExternalBtn.href = externalUrl || streamUrl || '#';
       openExternalBtn.removeAttribute('download');
+      openExternalBtn.textContent = '雲端';
       openExternalBtn.target = '_blank';
       openExternalBtn.rel = 'noopener';
     }
 
     titleEl.textContent = title;
-    statusEl.textContent = '正在串流載入 PDF...';
+    statusEl.textContent = '正在連接 PDF...';
     statusEl.classList.remove('hidden');
     canvas.classList.add('hidden');
     modal.classList.remove('hidden');
@@ -166,24 +213,46 @@
       window.pdfjsLib.GlobalWorkerOptions.workerSrc =
         'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-      if (isBlob) {
-        const arrayBuffer = await source.arrayBuffer();
-        pdfDoc = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-      } else if (streamUrl) {
-        // 支援任意大小 PDF 的 HTTP Range 邊下邊看串流（100MB 也能 1 秒開第一頁！）
-        pdfDoc = await window.pdfjsLib.getDocument({
-          url: streamUrl,
-          rangeChunkSize: 262144,
-          disableAutoFetch: true,
-          disableStream: false
-        }).promise;
+      const cacheKey = streamUrl || '';
+      if (cacheKey && pdfDocCache.has(cacheKey)) {
+        pdfDoc = pdfDocCache.get(cacheKey);
       } else {
-        throw new Error('缺少 PDF 來源');
+        let loadingTask;
+        if (isBlob) {
+          const arrayBuffer = await source.arrayBuffer();
+          loadingTask = window.pdfjsLib.getDocument({ data: arrayBuffer });
+        } else if (streamUrl) {
+          // 1MB 分塊 + Range 串流：大幅減少來回次數，並顯示即時載入 %
+          loadingTask = window.pdfjsLib.getDocument({
+            url: streamUrl,
+            rangeChunkSize: 1048576,
+            disableAutoFetch: true,
+            disableStream: false
+          });
+        } else {
+          throw new Error('缺少 PDF 來源');
+        }
+        loadingTask.onProgress = (p) => {
+          if (p && p.total > 0) {
+            const pct = Math.min(99, Math.round((p.loaded / p.total) * 100));
+            statusEl.textContent = `正在載入 PDF ${pct}%...`;
+          }
+        };
+        pdfDoc = await loadingTask.promise;
+        if (cacheKey) {
+          if (pdfDocCache.size >= 3) {
+            const oldestKey = pdfDocCache.keys().next().value;
+            pdfDocCache.delete(oldestKey);
+          }
+          pdfDocCache.set(cacheKey, pdfDoc);
+        }
       }
+
       pdfPageNum = 1;
-      pdfScale = window.innerWidth < 640 ? 1.0 : 1.3;
+      pdfScale = 1.0;
       statusEl.classList.add('hidden');
       canvas.classList.remove('hidden');
+      updatePdfControlsUI();
       await renderPdfPage();
       return true;
     } catch (err) {
@@ -200,9 +269,9 @@
       const page = await pdfDoc.getPage(pdfPageNum);
       const canvas = document.getElementById('pdf-canvas');
       const ctx = canvas.getContext('2d');
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
 
-      const containerWidth = Math.max(300, Math.min(window.innerWidth - 32, 920));
+      const containerWidth = Math.max(300, Math.min(window.innerWidth - 20, 920));
       const baseViewport = page.getViewport({ scale: 1 });
       const fitScale = (containerWidth / baseViewport.width) * pdfScale;
       const viewport = page.getViewport({ scale: fitScale * dpr });
@@ -213,7 +282,12 @@
       canvas.style.height = `${Math.round(viewport.height / dpr)}px`;
 
       await page.render({ canvasContext: ctx, viewport }).promise;
-      document.getElementById('pdf-page-info').textContent = `${pdfPageNum} / ${pdfDoc.numPages}`;
+      updatePdfControlsUI();
+
+      // 背景預抓下一頁資料，翻頁更瞬開
+      if (pdfDoc && pdfPageNum < pdfDoc.numPages) {
+        pdfDoc.getPage(pdfPageNum + 1).catch(() => {});
+      }
     } finally {
       pdfRendering = false;
     }
@@ -320,28 +394,65 @@
       }, { passive: true });
     }
 
-    // PDF 控制
+    // PDF 控制（底部翻頁、跳轉指定頁、縮放 % 與一鍵回 100%、左右滑翻頁）
     document.getElementById('pdf-close')?.addEventListener('click', closePdfViewer);
-    document.getElementById('pdf-prev')?.addEventListener('click', () => {
-      if (pdfDoc && pdfPageNum > 1) {
-        pdfPageNum--;
-        renderPdfPage();
-      }
-    });
-    document.getElementById('pdf-next')?.addEventListener('click', () => {
-      if (pdfDoc && pdfPageNum < pdfDoc.numPages) {
-        pdfPageNum++;
-        renderPdfPage();
-      }
-    });
+    document.getElementById('pdf-prev')?.addEventListener('click', () => stepPdfPage(-1));
+    document.getElementById('pdf-next')?.addEventListener('click', () => stepPdfPage(1));
     document.getElementById('pdf-zoom-in')?.addEventListener('click', () => {
-      pdfScale = Math.min(2.4, pdfScale + 0.25);
+      pdfScale = Math.min(2.5, Math.round((pdfScale + 0.25) * 100) / 100);
+      updatePdfControlsUI();
       renderPdfPage();
     });
     document.getElementById('pdf-zoom-out')?.addEventListener('click', () => {
-      pdfScale = Math.max(0.75, pdfScale - 0.25);
+      pdfScale = Math.max(0.75, Math.round((pdfScale - 0.25) * 100) / 100);
+      updatePdfControlsUI();
       renderPdfPage();
     });
+    document.getElementById('pdf-zoom-reset')?.addEventListener('click', () => {
+      if (pdfScale !== 1.0) {
+        pdfScale = 1.0;
+        updatePdfControlsUI();
+        renderPdfPage();
+      }
+    });
+
+    const jumpForm = document.getElementById('pdf-jump-form');
+    const pageInput = document.getElementById('pdf-page-input');
+    jumpForm?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (pageInput) {
+        jumpToPdfPage(pageInput.value);
+        pageInput.blur();
+      }
+    });
+    pageInput?.addEventListener('change', () => jumpToPdfPage(pageInput.value));
+    pageInput?.addEventListener('focus', () => pageInput.select());
+
+    // PDF 區域左右滑動切換上下頁（僅於 100% 以下未放大時觸發，放大後拖曳看字不誤翻頁）
+    const pdfStage = document.getElementById('pdf-stage');
+    if (pdfStage) {
+      let pStartX = 0;
+      let pStartY = 0;
+      let pMulti = false;
+      pdfStage.addEventListener('touchstart', (e) => {
+        if (e.touches.length > 1) {
+          pMulti = true;
+          return;
+        }
+        pMulti = false;
+        pStartX = e.touches[0].clientX;
+        pStartY = e.touches[0].clientY;
+      }, { passive: true });
+      pdfStage.addEventListener('touchend', (e) => {
+        if (pMulti || pdfScale > 1.05 || !pdfDoc) return;
+        const touch = e.changedTouches[0];
+        const dx = touch.clientX - pStartX;
+        const dy = touch.clientY - pStartY;
+        if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+          stepPdfPage(dx > 0 ? -1 : 1);
+        }
+      }, { passive: true });
+    }
 
     document.addEventListener('keydown', (e) => {
       if (!document.getElementById('lightbox-modal')?.classList.contains('hidden')) {
@@ -350,6 +461,10 @@
         if (e.key === 'ArrowRight') stepLightbox(1);
       } else if (!document.getElementById('pdf-modal')?.classList.contains('hidden')) {
         if (e.key === 'Escape') closePdfViewer();
+        if (document.activeElement !== document.getElementById('pdf-page-input')) {
+          if (e.key === 'ArrowLeft') stepPdfPage(-1);
+          if (e.key === 'ArrowRight') stepPdfPage(1);
+        }
       }
     });
   }
