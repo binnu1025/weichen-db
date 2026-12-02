@@ -2739,8 +2739,8 @@
     $('account-role-badge').textContent = s.isOwner
       ? '資料庫擁有者（最高權限）'
       : s.role === 'admin'
-      ? '管理員（可新增編輯）'
-      : '夥伴訪客（唯讀）';
+      ? '編輯者（可新增編輯）'
+      : '檢視者（僅瀏覽）';
     $('account-name').textContent = s.name || '使用者';
     $('account-email').textContent = s.email || '';
     $('btn-open-whitelist')?.classList.toggle('hidden', !isOwner());
@@ -2805,19 +2805,41 @@
               r.isOwnerRow
                 ? '<span class="badge badge-gold">擁有者（不可移除）</span>'
                 : r.role === 'admin'
-                ? '<span class="badge badge-forest">管理員・可新增編輯</span>'
-                : '<span class="badge badge-sage">夥伴・免密碼唯讀</span>'
+                ? '<span class="badge badge-forest">編輯者・可新增編輯</span>'
+                : '<span class="badge badge-sage">檢視者・僅瀏覽</span>'
             }
           </div>
         </div>
         ${
           !r.isOwnerRow
-            ? `<button type="button" class="btn btn-danger-outline btn-xs" data-wl-remove="${escapeHtml(r.email)}">移除</button>`
+            ? `<div class="whitelist-row-actions">
+                 <select class="wl-role-select" data-wl-role-select="${escapeHtml(r.email)}" aria-label="切換權限">
+                   <option value="guest" ${r.role !== 'admin' ? 'selected' : ''}>檢視者</option>
+                   <option value="admin" ${r.role === 'admin' ? 'selected' : ''}>編輯者</option>
+                 </select>
+                 <button type="button" class="btn btn-danger-outline btn-xs" data-wl-remove="${escapeHtml(r.email)}">移除</button>
+               </div>`
             : ''
         }
       </div>`
       )
       .join('');
+
+    listEl.querySelectorAll('[data-wl-role-select]').forEach((sel) => {
+      sel.addEventListener('change', async () => {
+        const targetEmail = sel.dataset.wlRoleSelect;
+        const newRole = sel.value === 'admin' ? 'admin' : 'guest';
+        sel.disabled = true;
+        try {
+          const updated = await window.API.addWhitelistEmail(targetEmail, newRole);
+          renderWhitelistData(updated);
+          showToast(`已將 ${targetEmail} 權限改為「${newRole === 'admin' ? '編輯者' : '檢視者'}」`, 'success');
+        } catch (err) {
+          sel.disabled = false;
+          showToast('變更權限失敗：' + err.message, 'error');
+        }
+      });
+    });
 
     listEl.querySelectorAll('[data-wl-remove]').forEach((btn) => {
       btn.addEventListener('click', async () => {

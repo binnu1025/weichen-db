@@ -3116,3 +3116,26 @@ body.has-mini-player .content-pane {
   background: rgba(220, 38, 38, 0.1);
   color: #dc2626;
 }
+
+/* ===== v3.4.1：白名單「檢視者 / 編輯者」即時權限切換選單 ===== */
+.whitelist-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.wl-role-select {
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.wl-role-select:focus {
+  outline: none;
+  border-color: var(--forest);
+}
