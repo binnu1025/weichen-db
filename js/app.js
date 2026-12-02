@@ -934,9 +934,6 @@
 
           <div class="story-actions">
             <div class="actions-left">
-              <button class="line-icon-btn" data-action="share-line" type="button" title="分享到 LINE" aria-label="分享到 LINE">
-                ${ICONS.lineBubble}
-              </button>
               ${
                 item.allowShare
                   ? `<button class="btn btn-line-outline btn-xs" data-action="share-link" type="button" title="分享單篇免密碼連結">${ICONS.link}<span>連結</span></button>`
