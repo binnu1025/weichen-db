@@ -2,7 +2,7 @@
  * 緯宸資料庫 - 系統設定檔
  */
 window.APP_CONFIG = {
-  APP_VERSION: 'v3.3.4',
+  APP_VERSION: 'v3.4.0',
   SITE_NAME: '緯宸資料庫',
   SITE_SUBTITLE: '產品資料・421故事・錄音庫',
 
@@ -19,7 +19,6 @@ window.APP_CONFIG = {
   DEFAULT_CATEGORIES: [
     '營養保健（紐崔萊）',
     '居家科技',
-    '美容保養（雅芝）',
     '家潔用品',
     '品牌與事業故事',
     '團隊工具與活動'
@@ -34,7 +33,6 @@ window.APP_CONFIG = {
     '團隊會議',
     '營養保健（紐崔萊）',
     '居家科技',
-    '美容保養（雅芝）',
     '家潔用品',
     '品牌與事業故事'
   ],

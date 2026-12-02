@@ -3090,3 +3090,29 @@ body.has-mini-player .content-pane {
   background: var(--gold);
   color: #fff;
 }
+
+/* ===== v3.4.0：側欄分類自由刪除按鈕 ===== */
+.tree-del-cat-btn {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  margin-right: 4px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.15s, background 0.15s, color 0.15s;
+}
+.tree-del-cat-btn:hover,
+.tree-del-cat-btn:active {
+  opacity: 1;
+  background: rgba(220, 38, 38, 0.1);
+  color: #dc2626;
+}

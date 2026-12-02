@@ -419,6 +419,8 @@
 
     const favs = (await window.OfflineDB.getMeta('favorites', [])) || [];
     state.favorites = new Set(favs);
+    const hiddenCats = (await window.OfflineDB.getMeta('hiddenCategories', [])) || [];
+    state.hiddenCategories = new Set(hiddenCats);
     await refreshCachedKeys();
 
     state.items = await window.OfflineDB.getAllItems();
@@ -452,6 +454,9 @@
     try {
       const res = await window.API.syncItems();
       state.items = res.items || [];
+      if (Array.isArray(res.hiddenCategories)) {
+        state.hiddenCategories = new Set(res.hiddenCategories);
+      }
       $('sync-time-label').textContent = `同步於 ${formatSyncTime(res.serverTime)}`;
       state.items.forEach((it) => {
         if (it.category) state.expandedCategories.add(it.category);
@@ -480,10 +485,12 @@
 
   // ===== 3. 動態建構分類目錄（依目前主頻道顯示專屬分類與複選計數） =====
   function buildCategoryTree() {
-    const defaultCats =
+    const hidden = state.hiddenCategories || new Set();
+    const defaultCats = (
       state.activeChannel === 'audio'
         ? (window.APP_CONFIG && window.APP_CONFIG.AUDIO_CATEGORIES) || []
-        : (window.APP_CONFIG && window.APP_CONFIG.DEFAULT_CATEGORIES) || [];
+        : (window.APP_CONFIG && window.APP_CONFIG.DEFAULT_CATEGORIES) || []
+    ).filter((cat) => !hidden.has(cat));
     const treeMap = new Map();
 
     defaultCats.forEach((cat) => {
@@ -598,10 +605,12 @@
 
     const tree = buildCategoryTree();
     const nav = $('tree-nav-container');
+    const admin = isAdmin();
 
     nav.innerHTML = tree
       .map((cat) => {
         const isCatActive = state.selectedCategory === cat.name;
+        const canDel = admin && cat.name !== '其他分類';
         return `
         <div class="tree-group" data-tree-cat="${escapeHtml(cat.name)}">
           <div class="tree-parent-row ${isCatActive ? 'active' : ''}">
@@ -609,6 +618,11 @@
               <span class="tree-label-ellipsis">${escapeHtml(cat.name)}</span>
               <span class="tree-count">${cat.count}</span>
             </button>
+            ${
+              canDel
+                ? `<button type="button" class="tree-del-cat-btn" data-del-cat="${escapeHtml(cat.name)}" data-del-count="${cat.count}" title="刪除此分類" aria-label="刪除分類 ${escapeHtml(cat.name)}">✕</button>`
+                : ''
+            }
           </div>
         </div>`;
       })
@@ -622,6 +636,49 @@
         state.selectedProduct = '';
         closeTreeDrawer();
         renderAll();
+      });
+    });
+
+    nav.querySelectorAll('.tree-del-cat-btn').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const catName = btn.dataset.delCat;
+        const cnt = Number(btn.dataset.delCount || 0);
+        const msg =
+          cnt > 0
+            ? `分類「${catName}」目前有 ${cnt} 筆資料，刪除後會自動移除這些資料上的「${catName}」分類標籤（資料本身不會被刪除）。確定刪除嗎？`
+            : `確定要從分類目錄中刪除「${catName}」嗎？`;
+        const ok = await showConfirmDialog({
+          title: '刪除分類',
+          message: msg,
+          confirmText: '確定刪除'
+        });
+        if (!ok) return;
+        try {
+          showToast(`正在刪除分類「${catName}」...`, 'info', 2000);
+          const res = await window.API.deleteCategory(catName);
+          if (Array.isArray(res.hiddenCategories)) {
+            state.hiddenCategories = new Set(res.hiddenCategories);
+          } else {
+            state.hiddenCategories = state.hiddenCategories || new Set();
+            state.hiddenCategories.add(catName);
+          }
+          // 同步更新本機 state.items 與 IndexedDB
+          state.items = state.items.map((it) => {
+            const list = splitMulti(it.category);
+            if (!list.includes(catName)) return it;
+            return { ...it, category: list.filter((c) => c !== catName).join(', ') };
+          });
+          await window.OfflineDB.replaceAllItems(state.items);
+          if (state.selectedCategory === catName) {
+            state.selectedCategory = '';
+            state.quickMode = 'all';
+          }
+          renderAll();
+          showToast(`已刪除分類「${catName}」`, 'success');
+        } catch (err) {
+          showToast('刪除分類失敗：' + (err.message || '請檢查網路'), 'error');
+        }
       });
     });
   }
@@ -2301,8 +2358,9 @@
   }
 
   function renderEditorCategoryChips() {
-    const storyCats = (window.APP_CONFIG && window.APP_CONFIG.DEFAULT_CATEGORIES) || [];
-    const audioCats = (window.APP_CONFIG && window.APP_CONFIG.AUDIO_CATEGORIES) || [];
+    const hidden = state.hiddenCategories || new Set();
+    const storyCats = ((window.APP_CONFIG && window.APP_CONFIG.DEFAULT_CATEGORIES) || []).filter((c) => !hidden.has(c));
+    const audioCats = ((window.APP_CONFIG && window.APP_CONFIG.AUDIO_CATEGORIES) || []).filter((c) => !hidden.has(c));
     const existingCats = state.items.flatMap((i) => splitMulti(i.category));
     const ordered =
       state.editorMode === 'audio'

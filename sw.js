@@ -1,4 +1,4 @@
-const CACHE_NAME = 'weichen-db-v3.3.4';
+const CACHE_NAME = 'weichen-db-v3.4.0';
 const APP_SHELL = [
   './',
   './index.html',

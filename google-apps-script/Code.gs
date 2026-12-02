@@ -182,6 +182,8 @@ function doPost(e) {
         return handleUpdateViewPassword_(req);
       case 'organizeExistingFiles':
         return handleOrganizeExistingFiles_(req);
+      case 'deleteCategory':
+        return handleDeleteCategory_(req);
       default:
         return jsonResponse_({ ok: false, error: '未知的操作: ' + action });
     }
@@ -561,7 +563,12 @@ function handleListItems_(req) {
   const sheet = getSheet_();
   const lastRow = sheet.getLastRow();
   if (lastRow <= 1) {
-    return jsonResponse_({ ok: true, items: [], serverTime: new Date().toISOString() });
+    return jsonResponse_({
+      ok: true,
+      items: [],
+      hiddenCategories: getHiddenCategories_(),
+      serverTime: new Date().toISOString()
+    });
   }
 
   const values = sheet.getRange(2, 1, lastRow - 1, HEADERS.length).getValues();
@@ -601,8 +608,71 @@ function handleListItems_(req) {
   return jsonResponse_({
     ok: true,
     items: items,
+    hiddenCategories: getHiddenCategories_(),
     serverTime: new Date().toISOString()
   });
+}
+
+function getHiddenCategories_() {
+  try {
+    const raw = PropertiesService.getScriptProperties().getProperty('HIDDEN_CATEGORIES') || '[]';
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr.map(function (s) { return String(s || '').trim(); }).filter(Boolean) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function handleDeleteCategory_(req) {
+  const session = requireAuth_(req.token, true);
+  if (!session) return jsonResponse_({ ok: false, error: '需要管理員權限才能刪除分類', code: 'FORBIDDEN' });
+
+  const targetCat = String(req.category || '').trim();
+  if (!targetCat) return jsonResponse_({ ok: false, error: '缺少分類名稱' });
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const hidden = getHiddenCategories_();
+    if (hidden.indexOf(targetCat) === -1) {
+      hidden.push(targetCat);
+      props.setProperty('HIDDEN_CATEGORIES', JSON.stringify(hidden));
+    }
+
+    const sheet = getSheet_();
+    const lastRow = sheet.getLastRow();
+    let updatedCount = 0;
+    if (lastRow > 1) {
+      const catRange = sheet.getRange(2, 4, lastRow - 1, 1);
+      const vals = catRange.getValues();
+      let dirty = false;
+      for (var i = 0; i < vals.length; i++) {
+        var raw = String(vals[i][0] || '').trim();
+        if (!raw) continue;
+        var list = raw.split(/[,，、\r\n]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+        var next = list.filter(function (c) { return c !== targetCat; });
+        if (next.length !== list.length) {
+          vals[i][0] = next.join(', ');
+          updatedCount++;
+          dirty = true;
+        }
+      }
+      if (dirty) {
+        catRange.setValues(vals);
+        SpreadsheetApp.flush();
+      }
+    }
+
+    return jsonResponse_({
+      ok: true,
+      category: targetCat,
+      hiddenCategories: hidden,
+      updatedCount: updatedCount
+    });
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function handleSaveItem_(req) {

@@ -259,6 +259,9 @@
     if (!session) throw new Error('尚未登入');
     const data = await postGAS({ action: 'listItems', token: session.token });
     await window.OfflineDB.replaceAllItems(data.items || []);
+    if (Array.isArray(data.hiddenCategories)) {
+      await window.OfflineDB.setMeta('hiddenCategories', data.hiddenCategories);
+    }
     await window.OfflineDB.setMeta('lastSync', data.serverTime || new Date().toISOString());
     return data;
   }
@@ -293,6 +296,24 @@
     if (!session || session.role !== 'admin') throw new Error('需要管理員權限');
     await postGAS({ action: 'deleteItem', token: session.token, id });
     await window.OfflineDB.deleteItem(id);
+  }
+
+  async function deleteCategory(category) {
+    const clean = String(category || '').trim();
+    if (!clean) throw new Error('缺少分類名稱');
+    if (isDemoMode()) {
+      const hidden = (await window.OfflineDB.getMeta('hiddenCategories', [])) || [];
+      if (!hidden.includes(clean)) hidden.push(clean);
+      await window.OfflineDB.setMeta('hiddenCategories', hidden);
+      return { ok: true, category: clean, hiddenCategories: hidden, updatedCount: 0 };
+    }
+    const session = getSession();
+    if (!session || session.role !== 'admin') throw new Error('需要管理員權限');
+    const data = await postGAS({ action: 'deleteCategory', token: session.token, category: clean });
+    if (Array.isArray(data.hiddenCategories)) {
+      await window.OfflineDB.setMeta('hiddenCategories', data.hiddenCategories);
+    }
+    return data;
   }
 
   // ===== 圖片壓縮與檔案上傳 =====
@@ -706,6 +727,7 @@
     syncItems,
     saveItem,
     deleteItem,
+    deleteCategory,
     ensureItemFolder,
     uploadFile,
     fetchFileBlob,
