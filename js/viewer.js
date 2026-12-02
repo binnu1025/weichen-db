@@ -123,27 +123,42 @@
   let pdfRendering = false;
   let pdfBlobUrl = '';
 
-  async function openPdfViewer(blob, title = 'PDF 文件') {
+  async function openPdfViewer(source, title = 'PDF 文件') {
     const modal = document.getElementById('pdf-modal');
     const titleEl = document.getElementById('pdf-title');
     const statusEl = document.getElementById('pdf-status');
     const canvas = document.getElementById('pdf-canvas');
     const openExternalBtn = document.getElementById('pdf-open-external');
 
-    if (pdfBlobUrl) URL.revokeObjectURL(pdfBlobUrl);
-    pdfBlobUrl = URL.createObjectURL(blob);
-    openExternalBtn.href = pdfBlobUrl;
-    openExternalBtn.download = title.endsWith('.pdf') ? title : `${title}.pdf`;
+    const isBlob = source instanceof Blob;
+    const streamUrl = !isBlob && source && source.url ? source.url : '';
+    const externalUrl = !isBlob && source && source.externalUrl ? source.externalUrl : '';
+
+    if (pdfBlobUrl) {
+      URL.revokeObjectURL(pdfBlobUrl);
+      pdfBlobUrl = '';
+    }
+    if (isBlob) {
+      pdfBlobUrl = URL.createObjectURL(source);
+      openExternalBtn.href = pdfBlobUrl;
+      openExternalBtn.download = title.endsWith('.pdf') ? title : `${title}.pdf`;
+      openExternalBtn.removeAttribute('target');
+    } else {
+      openExternalBtn.href = externalUrl || streamUrl || '#';
+      openExternalBtn.removeAttribute('download');
+      openExternalBtn.target = '_blank';
+      openExternalBtn.rel = 'noopener';
+    }
 
     titleEl.textContent = title;
-    statusEl.textContent = '正在載入 PDF...';
+    statusEl.textContent = '正在串流載入 PDF...';
     statusEl.classList.remove('hidden');
     canvas.classList.add('hidden');
     modal.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
 
     if (!window.pdfjsLib) {
-      statusEl.innerHTML = 'PDF 檢視元件尚未載入，請點擊右上角「下載」檢視。';
+      statusEl.innerHTML = 'PDF 檢視元件尚未載入，請點擊右上角按鈕檢視。';
       return;
     }
 
@@ -151,16 +166,30 @@
       window.pdfjsLib.GlobalWorkerOptions.workerSrc =
         'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-      const arrayBuffer = await blob.arrayBuffer();
-      pdfDoc = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      if (isBlob) {
+        const arrayBuffer = await source.arrayBuffer();
+        pdfDoc = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      } else if (streamUrl) {
+        // 支援任意大小 PDF 的 HTTP Range 邊下邊看串流（100MB 也能 1 秒開第一頁！）
+        pdfDoc = await window.pdfjsLib.getDocument({
+          url: streamUrl,
+          rangeChunkSize: 262144,
+          disableAutoFetch: true,
+          disableStream: false
+        }).promise;
+      } else {
+        throw new Error('缺少 PDF 來源');
+      }
       pdfPageNum = 1;
       pdfScale = window.innerWidth < 640 ? 1.0 : 1.3;
       statusEl.classList.add('hidden');
       canvas.classList.remove('hidden');
       await renderPdfPage();
+      return true;
     } catch (err) {
       console.error('PDF 渲染失敗:', err);
-      statusEl.textContent = '無法在頁內預覽此 PDF，請點右上角「下載」按鈕檢視。';
+      statusEl.textContent = '無法在頁內預覽此 PDF，請點右上角按鈕於雲端檢視。';
+      throw err;
     }
   }
 

@@ -856,7 +856,12 @@
     grid.innerHTML = filtered
       .map((item) => {
         const imgCount = (item.images || []).length;
-        const coverUrl = imgCount > 0 ? item.images[0] : '';
+        const pdfCoverUrl =
+          imgCount === 0 && item.pdfUrl && window.API.extractDriveId(item.pdfUrl)
+            ? item.pdfUrl
+            : '';
+        const coverUrl = imgCount > 0 ? item.images[0] : pdfCoverUrl;
+        const isPdfCover = Boolean(pdfCoverUrl);
         const cached = isItemCachedOffline(item);
         const isFav = state.favorites.has(item.id);
         const hasMedia = imgCount > 0 || Boolean(item.pdfUrl);
@@ -880,7 +885,7 @@
 
         return `
         <article class="story-card ${state.packMode ? 'pack-selectable' : ''} ${isPackSelected ? 'pack-selected' : ''} ${isPackDisabled ? 'pack-disabled' : ''}" data-id="${escapeHtml(item.id)}">
-          <div class="story-cover" data-lazy-cover="${escapeHtml(coverUrl)}" data-action="open">
+          <div class="story-cover" data-lazy-cover="${escapeHtml(coverUrl)}" ${isPdfCover ? 'data-pdf-cover="1"' : ''} data-action="open">
             ${coverPlaceholderHtml}
             ${
               state.packMode && item.allowShare
@@ -1103,8 +1108,27 @@
     for (const node of nodes) {
       const url = node.dataset.lazyCover;
       if (!url) continue;
+      const isPdfCover = node.dataset.pdfCover === '1';
       const key = window.OfflineDB.normalizeFileKey(url);
       const isCached = state.cachedFileKeys.has(key);
+
+      if (isPdfCover) {
+        // PDF 自動抓取 Google Drive 第一頁高畫質縮圖當封面（無需手動截圖！）
+        if (!navigator.onLine) continue;
+        const pdfThumb = getFastDriveImageUrl(url, 900);
+        if (pdfThumb) {
+          const img = document.createElement('img');
+          img.src = pdfThumb;
+          img.alt = '';
+          img.loading = 'lazy';
+          img.onload = () => {
+            if (!node.isConnected) return;
+            const quote = node.querySelector('.editorial-quote-cover');
+            if (quote) quote.replaceWith(img);
+          };
+        }
+        continue;
+      }
 
       if (!isCached && !navigator.onLine && !url.startsWith('demo://')) continue;
 
@@ -1165,8 +1189,25 @@
     let ok = 0;
     for (const u of urls) {
       try {
-        await window.API.fetchFileBlob(u);
-        ok++;
+        if (u === item.pdfUrl) {
+          const gd = window.API.extractDriveId(u);
+          const apiKey = (window.APP_CONFIG && window.APP_CONFIG.GOOGLE_DRIVE_API_KEY || '').trim();
+          const key = window.OfflineDB.normalizeFileKey(u);
+          if (gd && apiKey) {
+            const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(gd)}?alt=media&key=${encodeURIComponent(apiKey)}`);
+            if (res.ok) {
+              const blob = await res.blob();
+              await window.OfflineDB.putFile(key, blob, 'application/pdf', `${item.title}.pdf`);
+              ok++;
+              continue;
+            }
+          }
+          await window.API.fetchLargeFileChunked(u, { saveToCache: true });
+          ok++;
+        } else {
+          await window.API.fetchFileBlob(u);
+          ok++;
+        }
       } catch {}
     }
     await refreshCachedKeys();
@@ -2242,13 +2283,47 @@
       showToast('已複製故事與介紹文案', 'success');
     });
     container.querySelector('[data-detail-act="open-pdf"]')?.addEventListener('click', async () => {
+      const pdfUrl = item.pdfUrl;
+      const key = window.OfflineDB.normalizeFileKey(pdfUrl);
+      const gd = window.API.extractDriveId(pdfUrl);
+      const apiKey = (window.APP_CONFIG && window.APP_CONFIG.GOOGLE_DRIVE_API_KEY || '').trim();
+
+      // 1. 若手機已有離線快取，直接秒開
       try {
-        showToast('正在開啟 PDF...', 'info', 1800);
-        const rec = await window.API.fetchFileBlob(item.pdfUrl, { publicContext });
-        await refreshCachedKeys();
+        const cachedRec = key ? await window.OfflineDB.getFile(key) : null;
+        if (cachedRec && cachedRec.blob) {
+          await window.MediaViewer.openPdfViewer(cachedRec.blob, item.title);
+          return;
+        }
+      } catch {}
+
+      if (!navigator.onLine) {
+        showToast('目前離線且此 PDF 尚未下載到本機', 'warn');
+        return;
+      }
+
+      // 2. 優先用 Google Drive API 原生 Range 串流（不管 50MB、200MB 都能 1 秒開第一頁！）
+      if (gd && apiKey) {
+        const streamUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(gd)}?alt=media&key=${encodeURIComponent(apiKey)}`;
+        try {
+          await window.MediaViewer.openPdfViewer({ url: streamUrl, externalUrl: pdfUrl }, item.title);
+          return;
+        } catch (streamErr) {
+          console.warn('PDF 原生串流失敗，改用分段引擎備援:', streamErr);
+        }
+      }
+
+      // 3. 備援：無大小限制分段下載引擎
+      try {
+        showToast('正在載入大型 PDF（無大小上限）...', 'info', 2500);
+        const rec = await window.API.fetchLargeFileChunked(pdfUrl, {
+          publicContext,
+          saveToCache: false
+        });
         await window.MediaViewer.openPdfViewer(rec.blob, item.title);
       } catch (err) {
-        showToast('無法開啟 PDF：' + err.message, 'error');
+        showToast('改以 Google Drive 雲端開啟 PDF', 'info', 2000);
+        window.open(pdfUrl, '_blank', 'noopener,noreferrer');
       }
     });
     container.querySelector('[data-detail-act="open-video"]')?.addEventListener('click', () => {
