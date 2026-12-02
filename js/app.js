@@ -1410,7 +1410,8 @@
       </div>`;
 
     $('detail-modal').classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
+    lockBodyScroll();
+    pushModalHistory('detail');
 
     await wireItemDetailInteractions(body, item, null);
 
@@ -1473,9 +1474,142 @@
     }
   }
 
-  function closeDetailModal() {
+  // ===== iOS Safari 防滑動卡死鎖定 + 左側邊緣右滑回上一頁手勢 =====
+  let savedScrollY = 0;
+  let bodyLockActive = false;
+  let modalHistoryDepth = 0;
+
+  function lockBodyScroll() {
+    if (bodyLockActive) return;
+    savedScrollY = window.scrollY || window.pageYOffset || 0;
+    document.body.classList.add('scroll-locked');
+    document.body.style.top = `-${savedScrollY}px`;
+    bodyLockActive = true;
+  }
+
+  function unlockBodyScroll() {
+    const anyOpen =
+      !$('detail-modal')?.classList.contains('hidden') ||
+      !$('editor-modal')?.classList.contains('hidden') ||
+      $('tree-sidebar')?.classList.contains('open');
+    if (anyOpen || !bodyLockActive) return;
+    document.body.classList.remove('scroll-locked');
+    document.body.style.top = '';
+    bodyLockActive = false;
+    window.scrollTo(0, savedScrollY);
+  }
+
+  function pushModalHistory(tag) {
+    try {
+      window.history.pushState({ weichenModal: tag }, '');
+      modalHistoryDepth++;
+    } catch {}
+  }
+
+  function popModalHistoryIfNeeded() {
+    if (modalHistoryDepth > 0) {
+      modalHistoryDepth--;
+      try {
+        if (window.history.state && window.history.state.weichenModal) {
+          window.history.back();
+        }
+      } catch {}
+    }
+  }
+
+  function attachEdgeSwipeBack(modalEl, onClose) {
+    if (!modalEl) return;
+    const dialog = modalEl.querySelector('.modal-dialog');
+    if (!dialog) return;
+
+    let tracking = false;
+    let decidedHorizontal = false;
+    let startX = 0;
+    let startY = 0;
+    let lastX = 0;
+    let startTime = 0;
+
+    modalEl.addEventListener('touchstart', (e) => {
+      if (modalEl.classList.contains('hidden')) return;
+      if (e.touches.length !== 1) return;
+      const x = e.touches[0].clientX;
+      // 左手從螢幕左側邊緣（48px 內）起滑即觸發「回上一頁」手勢
+      if (x > 48) return;
+      tracking = true;
+      decidedHorizontal = false;
+      startX = x;
+      lastX = x;
+      startY = e.touches[0].clientY;
+      startTime = Date.now();
+    }, { passive: true });
+
+    modalEl.addEventListener('touchmove', (e) => {
+      if (!tracking || e.touches.length !== 1) return;
+      const curX = e.touches[0].clientX;
+      const curY = e.touches[0].clientY;
+      const dx = curX - startX;
+      const dy = curY - startY;
+
+      if (!decidedHorizontal) {
+        if (Math.abs(dy) > 14 && Math.abs(dy) >= Math.abs(dx)) {
+          tracking = false;
+          return;
+        }
+        if (dx > 12 && dx > Math.abs(dy) * 1.25) {
+          decidedHorizontal = true;
+          dialog.style.transition = 'none';
+        }
+      }
+
+      if (decidedHorizontal && dx > 0) {
+        e.preventDefault();
+        lastX = curX;
+        dialog.style.transform = `translate3d(${dx}px, 0, 0)`;
+        const ratio = Math.max(0.15, 1 - dx / (window.innerWidth * 1.1));
+        modalEl.style.backgroundColor = `rgba(20, 26, 23, ${(0.52 * ratio).toFixed(2)})`;
+      }
+    }, { passive: false });
+
+    const finishSwipe = () => {
+      if (!tracking) return;
+      tracking = false;
+      if (!decidedHorizontal) return;
+      decidedHorizontal = false;
+
+      const dx = lastX - startX;
+      const elapsed = Math.max(1, Date.now() - startTime);
+      const velocity = dx / elapsed;
+
+      if (dx > 72 || (dx > 36 && velocity > 0.35)) {
+        dialog.style.transition = 'transform 0.18s ease-out';
+        dialog.style.transform = 'translate3d(100%, 0, 0)';
+        modalEl.style.backgroundColor = 'rgba(20, 26, 23, 0)';
+        setTimeout(() => {
+          dialog.style.transition = '';
+          dialog.style.transform = '';
+          modalEl.style.backgroundColor = '';
+          onClose();
+        }, 175);
+      } else {
+        dialog.style.transition = 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)';
+        dialog.style.transform = 'translate3d(0, 0, 0)';
+        modalEl.style.backgroundColor = '';
+        setTimeout(() => {
+          dialog.style.transition = '';
+          dialog.style.transform = '';
+        }, 210);
+      }
+    };
+
+    modalEl.addEventListener('touchend', finishSwipe, { passive: true });
+    modalEl.addEventListener('touchcancel', finishSwipe, { passive: true });
+  }
+
+  function closeDetailModal(fromPopState = false) {
+    if ($('detail-modal').classList.contains('hidden')) return;
     $('detail-modal').classList.add('hidden');
-    document.body.style.overflow = '';
+    unlockBodyScroll();
+    if (!fromPopState) popModalHistoryIfNeeded();
   }
 
   function buildVideoPosterHtml(url, title) {
@@ -1851,14 +1985,19 @@
 
       if (mainBox) {
         let touchStartX = 0;
+        let touchStartY = 0;
         let didSwipe = false;
         mainBox.addEventListener('touchstart', (e) => {
           touchStartX = e.touches[0].clientX;
+          touchStartY = e.touches[0].clientY;
           didSwipe = false;
         }, { passive: true });
         mainBox.addEventListener('touchend', (e) => {
+          // 保留左側 48px 給「左滑回上一頁」，且僅在明確水平滑動時換圖，避免干擾 iPhone 上下捲動
+          if (touchStartX <= 48) return;
           const dx = e.changedTouches[0].clientX - touchStartX;
-          if (Math.abs(dx) > 40) {
+          const dy = e.changedTouches[0].clientY - touchStartY;
+          if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
             didSwipe = true;
             stepGallery(dx > 0 ? -1 : 1);
           }
@@ -2346,13 +2485,16 @@
     renderEditingAudios();
 
     $('editor-modal').classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
+    lockBodyScroll();
+    pushModalHistory('editor');
   }
 
-  function closeEditorModal() {
+  function closeEditorModal(fromPopState = false) {
+    if ($('editor-modal').classList.contains('hidden')) return;
     $('editor-modal').classList.add('hidden');
-    document.body.style.overflow = '';
+    unlockBodyScroll();
     editingTargetItem = null;
+    if (!fromPopState) popModalHistoryIfNeeded();
   }
 
   function renderEditorCategoryChips() {
@@ -2713,13 +2855,13 @@
   function openTreeDrawer() {
     $('tree-sidebar').classList.add('open');
     $('tree-backdrop').classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
+    lockBodyScroll();
   }
 
   function closeTreeDrawer() {
     $('tree-sidebar').classList.remove('open');
     $('tree-backdrop').classList.add('hidden');
-    document.body.style.overflow = '';
+    unlockBodyScroll();
   }
 
   async function openOfflineModal() {
@@ -3098,10 +3240,23 @@
       showToast('已重設回預設範例資料', 'success');
     });
 
-    // 詳情關閉
-    $('detail-close')?.addEventListener('click', closeDetailModal);
+    // 詳情關閉 + 左側邊緣右滑回上一頁 + 系統返回鍵支援
+    $('detail-close')?.addEventListener('click', () => closeDetailModal());
     $('detail-modal')?.addEventListener('click', (e) => {
       if (e.target === $('detail-modal')) closeDetailModal();
+    });
+    attachEdgeSwipeBack($('detail-modal'), () => closeDetailModal());
+    attachEdgeSwipeBack($('editor-modal'), () => closeEditorModal());
+    attachEdgeSwipeBack($('account-modal'), () => $('account-modal')?.classList.add('hidden'));
+    attachEdgeSwipeBack($('offline-modal'), () => $('offline-modal')?.classList.add('hidden'));
+    attachEdgeSwipeBack($('whitelist-modal'), () => $('whitelist-modal')?.classList.add('hidden'));
+    window.addEventListener('popstate', () => {
+      if (modalHistoryDepth > 0) modalHistoryDepth--;
+      if (!$('editor-modal')?.classList.contains('hidden')) {
+        closeEditorModal(true);
+      } else if (!$('detail-modal')?.classList.contains('hidden')) {
+        closeDetailModal(true);
+      }
     });
 
     // 編輯器事件 + 自動草稿暫存
