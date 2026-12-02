@@ -3139,3 +3139,37 @@ body.has-mini-player .content-pane {
   outline: none;
   border-color: var(--forest);
 }
+
+/* ===== v3.4.2：LINE 經典對話氣泡小圖示按鈕（手機雙欄不溢出） ===== */
+.line-icon-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+.line-icon-btn:hover {
+  transform: scale(1.07);
+}
+.line-icon-btn:active {
+  transform: scale(0.94);
+}
+.line-bubble-svg {
+  width: 31px;
+  height: 31px;
+  display: block;
+}
+.story-wall-grid.mobile-two-col .line-icon-btn {
+  width: 30px;
+  height: 30px;
+}
+.story-wall-grid.mobile-two-col .line-bubble-svg {
+  width: 28px;
+  height: 28px;
+}

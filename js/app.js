@@ -8,6 +8,7 @@
     share: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>',
     link: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
     heart: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>',
+    lineBubble: '<svg viewBox="0 0 48 48" class="line-bubble-svg" aria-hidden="true"><path fill="#06C755" d="M24 5C12.4 5 3 12.6 3 22c0 8.4 7.5 15.5 17.6 16.8.7.1 1.6.5 1.8 1.1.2.6.1 1.5.1 2.1 0 0-.2 1.5-.3 1.8-.1.5-.4 2.1 1.8 1.1 2.2-.9 11.9-7 16.2-12C43.4 29.4 45 25.9 45 22 45 12.6 35.6 5 24 5z"/><text x="24" y="26.4" text-anchor="middle" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="13.2" letter-spacing="0.2">LINE</text></svg>',
     download: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
     check: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><polyline points="20 6 9 17 4 12"/></svg>',
     edit: '<svg viewBox="0 0 24 24" class="svg-ico-xs"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
@@ -933,8 +934,8 @@
 
           <div class="story-actions">
             <div class="actions-left">
-              <button class="btn btn-line btn-xs" data-action="share-line" type="button">
-                ${ICONS.share}<span>分享 LINE</span>
+              <button class="line-icon-btn" data-action="share-line" type="button" title="分享到 LINE" aria-label="分享到 LINE">
+                ${ICONS.lineBubble}
               </button>
               ${
                 item.allowShare
