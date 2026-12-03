@@ -1121,6 +1121,8 @@ mark {
 .modal-sm { max-width: 430px; }
 
 .modal-header {
+  position: relative;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1129,6 +1131,7 @@ mark {
   border-bottom: 1px solid var(--border);
   background: var(--surface);
   flex-shrink: 0;
+  touch-action: manipulation;
 }
 .modal-header h3 {
   margin: 0;
@@ -1626,37 +1629,67 @@ mark {
   flex-direction: column;
   color: #fff;
 }
+.lightbox-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  background: #000;
+  color: #fff;
+  overflow: hidden;
+}
 .lightbox-toolbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
+  padding: max(12px, env(safe-area-inset-top, 12px)) max(14px, env(safe-area-inset-right, 14px)) 10px max(14px, env(safe-area-inset-left, 14px));
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.56) 0%, rgba(0, 0, 0, 0) 100%);
+  pointer-events: none;
 }
-.lightbox-tip { font-size: 0.8rem; color: rgba(255, 255, 255, 0.68); }
+.lightbox-toolbar > * {
+  pointer-events: auto;
+}
+.lightbox-tip { font-size: 0.78rem; color: rgba(255, 255, 255, 0.75); pointer-events: none; }
 .lightbox-btn {
-  width: 36px;
-  height: 36px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
   border: none;
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(20, 24, 22, 0.72);
   color: #fff;
-  font-size: 1.1rem;
+  font-size: 1.2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
+  touch-action: manipulation;
+  position: relative;
+  z-index: 35;
 }
 .lightbox-stage {
-  flex: 1;
-  position: relative;
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  padding: 12px;
+  padding: 0;
   touch-action: none;
   user-select: none;
 }
 .lightbox-img {
-  max-width: 100%;
-  max-height: 100%;
+  width: 100%;
+  height: 100%;
+  max-width: 100vw;
+  max-height: 100dvh;
   object-fit: contain;
   transform-origin: center center;
   will-change: transform;
@@ -1665,12 +1698,31 @@ mark {
   -webkit-user-drag: none;
 }
 .lightbox-bottom-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: 10px 16px calc(14px + env(safe-area-inset-bottom, 0px));
-  background: rgba(15, 20, 17, 0.85);
+  padding: 10px 16px max(14px, env(safe-area-inset-bottom, 14px));
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.58) 0%, rgba(0, 0, 0, 0) 100%);
+  pointer-events: none;
+}
+.lightbox-bottom-bar > * {
+  pointer-events: auto;
+}
+/* 手機打橫看圖時：完全滿版呈現（比照系統相簿，只保留右上角 ✕ 浮動） */
+@media (orientation: landscape) and (max-height: 540px) {
+  .lightbox-tip,
+  .lightbox-bottom-bar {
+    display: none;
+  }
+  .lightbox-toolbar {
+    background: transparent;
+  }
 }
 .lightbox-bar-btn {
   padding: 8px 16px;

@@ -64,14 +64,12 @@
 
     const modal = document.getElementById('lightbox-modal');
     modal.classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
     renderLightbox();
   }
 
   function closeLightbox() {
     const modal = document.getElementById('lightbox-modal');
     modal.classList.add('hidden');
-    document.body.style.overflow = '';
   }
 
   function renderLightbox() {
@@ -301,7 +299,22 @@
   }
 
   function initViewerEvents() {
-    document.getElementById('lightbox-close')?.addEventListener('click', closeLightbox);
+    const lbCloseBtn = document.getElementById('lightbox-close');
+    if (lbCloseBtn) {
+      let lastCloseTs = 0;
+      const triggerClose = (e) => {
+        if (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        const now = Date.now();
+        if (now - lastCloseTs < 300) return;
+        lastCloseTs = now;
+        closeLightbox();
+      };
+      lbCloseBtn.addEventListener('click', triggerClose);
+      lbCloseBtn.addEventListener('touchend', triggerClose, { passive: false });
+    }
     document.getElementById('lightbox-prev')?.addEventListener('click', () => stepLightbox(-1));
     document.getElementById('lightbox-next')?.addEventListener('click', () => stepLightbox(1));
     document.getElementById('lightbox-prev-bar')?.addEventListener('click', () => stepLightbox(-1));
