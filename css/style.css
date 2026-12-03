@@ -1697,6 +1697,16 @@ mark {
   user-select: none;
   -webkit-user-drag: none;
 }
+.lightbox-modal.is-rotated .lightbox-img {
+  width: 100vh;
+  width: 100dvh;
+  height: 100vw;
+  max-width: 100dvh;
+  max-height: 100vw;
+}
+.lightbox-modal.is-rotated .lightbox-tip {
+  display: none;
+}
 .lightbox-bottom-bar {
   position: fixed;
   left: 0;

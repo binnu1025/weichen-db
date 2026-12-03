@@ -8,6 +8,7 @@
   let lbScale = 1;
   let lbTx = 0;
   let lbTy = 0;
+  let lbRotated = false;
 
   // 手勢追蹤狀態
   let isDragging = false;
@@ -23,14 +24,29 @@
 
   function applyLightboxTransform(animate = false) {
     const img = document.getElementById('lightbox-img');
+    const modal = document.getElementById('lightbox-modal');
     const zoomBtn = document.getElementById('lightbox-zoom-btn');
+    const rotBtn = document.getElementById('lightbox-rotate-btn');
     if (!img) return;
-    img.style.transition = animate ? 'transform 0.2s ease' : 'none';
-    img.style.transform = `translate3d(${lbTx}px, ${lbTy}px, 0) scale(${lbScale})`;
+    if (modal) modal.classList.toggle('is-rotated', lbRotated);
+    img.style.transition = animate ? 'transform 0.22s ease' : 'none';
+    const rot = lbRotated ? ' rotate(90deg)' : '';
+    img.style.transform = `translate3d(${lbTx}px, ${lbTy}px, 0) scale(${lbScale})${rot}`;
     img.style.cursor = lbScale > 1 ? 'grab' : 'zoom-in';
     if (zoomBtn) {
       zoomBtn.textContent = lbScale > 1.05 ? '還原 1×' : '放大檢視';
     }
+    if (rotBtn) {
+      rotBtn.textContent = lbRotated ? '⟳ 轉直' : '⟳ 轉橫';
+    }
+  }
+
+  function toggleLightboxRotate() {
+    lbRotated = !lbRotated;
+    lbScale = 1;
+    lbTx = 0;
+    lbTy = 0;
+    applyLightboxTransform(true);
   }
 
   function resetZoom(animate = true) {
@@ -48,8 +64,10 @@
       lbTy = 0;
       return;
     }
-    const maxX = Math.max(0, (img.clientWidth * lbScale - stage.clientWidth) / 2 + 40);
-    const maxY = Math.max(0, (img.clientHeight * lbScale - stage.clientHeight) / 2 + 40);
+    const visW = lbRotated ? img.clientHeight : img.clientWidth;
+    const visH = lbRotated ? img.clientWidth : img.clientHeight;
+    const maxX = Math.max(0, (visW * lbScale - stage.clientWidth) / 2 + 40);
+    const maxY = Math.max(0, (visH * lbScale - stage.clientHeight) / 2 + 40);
     lbTx = Math.max(-maxX, Math.min(maxX, lbTx));
     lbTy = Math.max(-maxY, Math.min(maxY, lbTy));
   }
@@ -61,15 +79,18 @@
     lbScale = 1;
     lbTx = 0;
     lbTy = 0;
+    lbRotated = false;
 
     const modal = document.getElementById('lightbox-modal');
-    modal.classList.remove('hidden');
+    modal.classList.remove('hidden', 'is-rotated');
     renderLightbox();
   }
 
   function closeLightbox() {
+    lbRotated = false;
     const modal = document.getElementById('lightbox-modal');
     modal.classList.add('hidden');
+    modal.classList.remove('is-rotated');
   }
 
   function renderLightbox() {
@@ -320,6 +341,7 @@
     document.getElementById('lightbox-prev-bar')?.addEventListener('click', () => stepLightbox(-1));
     document.getElementById('lightbox-next-bar')?.addEventListener('click', () => stepLightbox(1));
     document.getElementById('lightbox-zoom-btn')?.addEventListener('click', toggleLightboxZoom);
+    document.getElementById('lightbox-rotate-btn')?.addEventListener('click', toggleLightboxRotate);
 
     // 電腦版雙擊放大/還原
     document.getElementById('lightbox-img')?.addEventListener('dblclick', (e) => {
