@@ -1487,7 +1487,7 @@
       }
     });
     $('detail-edit-btn')?.addEventListener('click', () => {
-      closeDetailModal();
+      closeDetailModal(true);
       openEditorModal(item);
     });
     $('detail-delete-btn')?.addEventListener('click', async () => {
@@ -1519,6 +1519,7 @@
   let savedScrollY = 0;
   let bodyLockActive = false;
   let modalHistoryDepth = 0;
+  let ignoreNextPopstate = false;
 
   function lockBodyScroll() {
     if (bodyLockActive) return;
@@ -1552,6 +1553,7 @@
       modalHistoryDepth--;
       try {
         if (window.history.state && window.history.state.weichenModal) {
+          ignoreNextPopstate = true;
           window.history.back();
         }
       } catch {}
@@ -3326,6 +3328,10 @@
     attachEdgeSwipeBack($('offline-modal'), () => $('offline-modal')?.classList.add('hidden'));
     attachEdgeSwipeBack($('whitelist-modal'), () => $('whitelist-modal')?.classList.add('hidden'));
     window.addEventListener('popstate', () => {
+      if (ignoreNextPopstate) {
+        ignoreNextPopstate = false;
+        return;
+      }
       if (modalHistoryDepth > 0) modalHistoryDepth--;
       if (!$('editor-modal')?.classList.contains('hidden')) {
         closeEditorModal(true);
