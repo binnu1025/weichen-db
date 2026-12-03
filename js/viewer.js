@@ -34,7 +34,7 @@
     img.style.transform = `translate3d(${lbTx}px, ${lbTy}px, 0) scale(${lbScale})${rot}`;
     img.style.cursor = lbScale > 1 ? 'grab' : 'zoom-in';
     if (zoomBtn) {
-      zoomBtn.textContent = lbScale > 1.05 ? '還原 1×' : '放大檢視';
+      zoomBtn.textContent = lbScale > 1.05 ? '還原 1×' : '放大';
     }
     if (rotBtn) {
       rotBtn.textContent = lbRotated ? '⟳ 轉直' : '⟳ 轉橫';
