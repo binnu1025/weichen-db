@@ -464,6 +464,57 @@
           stepLightbox(dx > 0 ? -1 : 1);
         }
       }, { passive: true });
+
+      // 電腦版滑鼠按住拖曳看放大細節 + 滾輪平滑縮放
+      let mouseDragging = false;
+      let mStartX = 0;
+      let mStartY = 0;
+      let mStartTx = 0;
+      let mStartTy = 0;
+
+      lbStage.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || lbScale <= 1.05) return;
+        if (e.target && e.target.closest('button')) return;
+        e.preventDefault();
+        mouseDragging = true;
+        mStartX = e.clientX;
+        mStartY = e.clientY;
+        mStartTx = lbTx;
+        mStartTy = lbTy;
+        const img = document.getElementById('lightbox-img');
+        if (img) img.style.cursor = 'grabbing';
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!mouseDragging) return;
+        e.preventDefault();
+        lbTx = mStartTx + (e.clientX - mStartX);
+        lbTy = mStartTy + (e.clientY - mStartY);
+        clampPan();
+        applyLightboxTransform(false);
+      });
+
+      const endMouseDrag = () => {
+        if (!mouseDragging) return;
+        mouseDragging = false;
+        const img = document.getElementById('lightbox-img');
+        if (img) img.style.cursor = lbScale > 1.05 ? 'grab' : 'zoom-in';
+      };
+      window.addEventListener('mouseup', endMouseDrag);
+      window.addEventListener('blur', endMouseDrag);
+
+      lbStage.addEventListener('wheel', (e) => {
+        if (document.getElementById('lightbox-modal')?.classList.contains('hidden')) return;
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.16 : 0.86;
+        lbScale = Math.max(1, Math.min(4, lbScale * factor));
+        if (lbScale <= 1.04) {
+          resetZoom(false);
+        } else {
+          clampPan();
+          applyLightboxTransform(false);
+        }
+      }, { passive: false });
     }
 
     // PDF 控制（底部翻頁、跳轉指定頁、縮放 % 與一鍵回 100%、左右滑翻頁）
