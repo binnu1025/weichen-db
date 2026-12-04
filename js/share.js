@@ -97,7 +97,10 @@
     // 先順手把文案複製到剪貼簿（因為部分手機 LINE 收圖片時不會同時貼上長文字）
     const copied = await copyText(shareText);
 
-    const mediaUrls = [...(item.images || [])];
+    const mediaUrls =
+      Array.isArray(options.selectedUrls) && options.selectedUrls.length > 0
+        ? [...options.selectedUrls]
+        : [...(item.images || [])];
     if (mediaUrls.length === 0 && item.pdfUrl) {
       mediaUrls.push(item.pdfUrl);
     }

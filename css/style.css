@@ -3307,6 +3307,101 @@ body.has-mini-player .content-pane {
   border-color: var(--forest);
 }
 
+/* ===== v3.7.0：分享前挑選照片 ===== */
+.share-picker-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 960;
+  background: rgba(20, 26, 23, 0.55);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.share-picker-sheet {
+  width: 100%;
+  max-width: 620px;
+  max-height: 88vh;
+  max-height: 88dvh;
+  background: var(--surface);
+  border-radius: 20px 20px 0 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: var(--shadow-lg);
+}
+@media (min-width: 700px) {
+  .share-picker-backdrop { align-items: center; }
+  .share-picker-sheet { border-radius: 20px; }
+}
+.share-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px 8px;
+}
+.share-picker-title { font-size: 1rem; font-weight: 800; color: var(--forest); }
+.share-picker-sub { font-size: 0.76rem; color: var(--text-muted); }
+.share-picker-tools { display: flex; gap: 8px; padding: 0 16px 10px; }
+.share-picker-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 0 16px 12px;
+}
+.share-pick-cell {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #eeeae2;
+  cursor: pointer;
+  opacity: 0.45;
+  transition: opacity 0.12s, border-color 0.12s;
+}
+.share-pick-cell.is-on { opacity: 1; border-color: var(--line-green); }
+.share-pick-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.share-pick-check {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: rgba(20, 26, 23, 0.4);
+  color: transparent;
+  font-size: 0.75rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.share-pick-cell.is-on .share-pick-check { background: var(--line-green); color: #fff; }
+.share-pick-num {
+  position: absolute;
+  left: 5px;
+  bottom: 5px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: rgba(20, 26, 23, 0.6);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+.share-picker-foot {
+  padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border);
+}
+.share-picker-foot .btn:disabled { opacity: 0.5; }
+
 /* ===== v3.4.2：LINE 經典對話氣泡小圖示按鈕（手機雙欄不溢出） ===== */
 .line-icon-btn {
   width: 34px;

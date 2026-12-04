@@ -1683,6 +1683,99 @@
     }, { passive: true });
   }
 
+  // ===== 分享前挑選照片（可只勾選部分照片送到 LINE，仍維持多圖拼貼） =====
+  function openSharePicker(item, publicContext = null) {
+    const images = item.images || [];
+    if (images.length === 0) return;
+    document.getElementById('share-picker-modal')?.remove();
+
+    const selected = new Set(images.map((_, i) => i));
+    const wrap = document.createElement('div');
+    wrap.id = 'share-picker-modal';
+    wrap.className = 'share-picker-backdrop';
+    wrap.innerHTML = `
+      <div class="share-picker-sheet" role="dialog" aria-modal="true">
+        <div class="share-picker-head">
+          <div>
+            <div class="share-picker-title">選擇要分享的照片</div>
+            <div class="share-picker-sub">點照片可勾選 / 取消，依勾選順序傳送</div>
+          </div>
+          <button type="button" class="icon-btn" data-sp="close" aria-label="關閉">✕</button>
+        </div>
+        <div class="share-picker-tools">
+          <button type="button" class="btn btn-outline btn-xs" data-sp="all">全選</button>
+          <button type="button" class="btn btn-outline btn-xs" data-sp="none">全不選</button>
+        </div>
+        <div class="share-picker-grid">
+          ${images
+            .map(
+              (u, i) => `
+            <button type="button" class="share-pick-cell is-on" data-pick-idx="${i}">
+              <img src="${escapeHtml(getFastDriveImageUrl(u, 400) || '')}" alt="" loading="lazy" data-raw="${escapeHtml(u)}" />
+              <span class="share-pick-check">✓</span>
+              <span class="share-pick-num">${i + 1}</span>
+            </button>`
+            )
+            .join('')}
+        </div>
+        <div class="share-picker-foot">
+          <button type="button" class="btn btn-line btn-block" data-sp="go">${ICONS.share}<span></span></button>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap);
+
+    // 已離線快取或無法走 CDN 的圖改用本機 Blob 顯示縮圖
+    wrap.querySelectorAll('img[data-raw]').forEach((img) => {
+      const raw = img.dataset.raw;
+      const key = window.OfflineDB.normalizeFileKey(raw);
+      const useLocal = !img.getAttribute('src') || state.cachedFileKeys.has(key) || raw.startsWith('demo://');
+      const fallback = () =>
+        resolveMediaObjectUrl(raw, publicContext).then((u) => { if (u) img.src = u; }).catch(() => {});
+      if (useLocal) fallback();
+      else img.onerror = fallback;
+    });
+
+    const goBtn = wrap.querySelector('[data-sp="go"]');
+    const refresh = () => {
+      wrap.querySelectorAll('[data-pick-idx]').forEach((cell) => {
+        cell.classList.toggle('is-on', selected.has(Number(cell.dataset.pickIdx)));
+      });
+      goBtn.querySelector('span').textContent =
+        selected.size > 0 ? `分享 ${selected.size} 張到 LINE` : '請至少勾選 1 張';
+      goBtn.disabled = selected.size === 0;
+    };
+    const close = () => wrap.remove();
+
+    wrap.addEventListener('click', (e) => {
+      if (e.target === wrap) close();
+    });
+    wrap.querySelector('[data-sp="close"]').addEventListener('click', close);
+    wrap.querySelector('[data-sp="all"]').addEventListener('click', () => {
+      images.forEach((_, i) => selected.add(i));
+      refresh();
+    });
+    wrap.querySelector('[data-sp="none"]').addEventListener('click', () => {
+      selected.clear();
+      refresh();
+    });
+    wrap.querySelectorAll('[data-pick-idx]').forEach((cell) => {
+      cell.addEventListener('click', () => {
+        const i = Number(cell.dataset.pickIdx);
+        if (selected.has(i)) selected.delete(i);
+        else selected.add(i);
+        refresh();
+      });
+    });
+    goBtn.addEventListener('click', () => {
+      if (selected.size === 0) return;
+      const picked = images.filter((_, i) => selected.has(i));
+      close();
+      window.ShareHelper.shareMediaToLine(item, { publicContext, onNotify: showToast, selectedUrls: picked });
+    });
+
+    refresh();
+  }
+
   function closeDetailModal(fromPopState = false) {
     const modal = $('detail-modal');
     if (modal.classList.contains('hidden')) return;
@@ -2393,6 +2486,10 @@
       window.open(item.videoUrl, '_blank', 'noopener,noreferrer');
     });
     container.querySelector('[data-detail-act="share-media"]')?.addEventListener('click', () => {
+      if ((item.images || []).length > 1) {
+        openSharePicker(item, publicContext);
+        return;
+      }
       window.ShareHelper.shareMediaToLine(item, { publicContext, onNotify: showToast });
     });
     container.querySelector('[data-detail-act="share-link"]')?.addEventListener('click', () => {
