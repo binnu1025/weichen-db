@@ -230,6 +230,14 @@
       return;
     }
 
+    // 切換新曲目前先立即暫停舊音檔，避免舊音檔 timeupdate 覆寫新曲目進度
+    if (currentTrack && currentTrack.key !== key) {
+      if (Number.isFinite(audio.currentTime) && audio.currentTime > 2) {
+        saveTrackProgress(currentTrack.key, audio.currentTime);
+      }
+      audio.pause();
+    }
+
     currentTrack = { key, url, title: title || '語音錄音', subtitle, itemId, publicContext, playlist, playlistIdx, onNotify };
     isLoadingTrack = true;
     loadingPct = 0;
@@ -256,6 +264,7 @@
         updateUI();
         return;
       } catch (streamErr) {
+        if (!currentTrack || currentTrack.key !== key) return;
         console.warn('Drive API 原生串流失敗，自動改用分塊備援:', streamErr);
       }
     }
@@ -266,6 +275,7 @@
         publicContext,
         saveToCache: false,
         onProgress: (pct) => {
+          if (!currentTrack || currentTrack.key !== key) return;
           loadingPct = pct;
           updateUI();
         }
@@ -274,11 +284,13 @@
       if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl);
       currentBlobUrl = URL.createObjectURL(rec.blob);
       await tryAttachAndPlay(currentBlobUrl, resumeSec, isExplicitSeek, onNotify);
+      if (!currentTrack || currentTrack.key !== key) return;
       isLoadingTrack = false;
       loadingPct = 100;
       updateMediaSession();
       updateUI();
     } catch (err) {
+      if (!currentTrack || currentTrack.key !== key) return;
       isLoadingTrack = false;
       loadingPct = 0;
       console.warn('錄音播放失敗:', err);
@@ -391,6 +403,10 @@
     return Number.isFinite(audio.currentTime) ? Math.floor(audio.currentTime) : -1;
   }
 
+  function isCurrentItem(itemId) {
+    return Boolean(itemId && currentTrack && currentTrack.itemId === itemId && audio.src);
+  }
+
   window.AudioPlayer = {
     initPlayerEvents,
     playTrack,
@@ -401,6 +417,7 @@
     syncTrackCards,
     formatTime,
     getTrackProgress,
-    getCurrentTime
+    getCurrentTime,
+    isCurrentItem
   };
 })();

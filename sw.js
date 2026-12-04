@@ -1,4 +1,4 @@
-const CACHE_NAME = 'weichen-db-v3.5.7';
+const CACHE_NAME = 'weichen-db-v3.6.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -76,16 +76,18 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put('./index.html', clone));
+          if (res && res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put('./index.html', clone));
+          }
           return res;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(() => caches.match('./index.html', { ignoreSearch: true }))
     );
     return;
   }
 
-  // 同源靜態資源：網路優先（有網路永遠抓最新版，離線時自動退回快取）；PDF.js 快取優先
+  // 同源靜態資源：網路優先（有網路永遠抓最新版，離線時自動忽略 ?v= 版本參數退回快取）；PDF.js 快取優先
   const isSameOrigin = url.origin === self.location.origin;
   const isPdfJs = url.hostname.includes('cdnjs.cloudflare.com') && url.pathname.includes('pdf.js');
 
@@ -99,7 +101,7 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => caches.match(req))
+        .catch(() => caches.match(req, { ignoreSearch: true }))
     );
     return;
   }

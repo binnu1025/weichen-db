@@ -1050,6 +1050,10 @@
 
       row.querySelector('[data-action="quick-play"]')?.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (window.AudioPlayer?.isCurrentItem && window.AudioPlayer.isCurrentItem(item.id)) {
+          window.AudioPlayer.togglePlay();
+          return;
+        }
         const audios = getItemAudios(item);
         if (audios.length === 0) {
           openDetailModal(item);
@@ -1197,7 +1201,7 @@
             const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(gd)}?alt=media&key=${encodeURIComponent(apiKey)}`);
             if (res.ok) {
               const blob = await res.blob();
-              await window.OfflineDB.putFile(key, blob, 'application/pdf', `${item.title}.pdf`);
+              await window.OfflineDB.saveFile(u, blob, `${item.title}.pdf`, 'application/pdf');
               ok++;
               continue;
             }
@@ -1211,8 +1215,12 @@
       } catch {}
     }
     await refreshCachedKeys();
-    if (ok === urls.length) showToast('已離線保存，無網路也能觀看與分享', 'success');
-    else showToast(`部分檔案下載失敗（成功 ${ok}/${urls.length}）`, 'warn');
+    if (ok === urls.length) {
+      showToast('已離線保存，無網路也能觀看與分享', 'success');
+      return true;
+    }
+    showToast(`部分檔案下載失敗（成功 ${ok}/${urls.length}）`, 'warn');
+    return false;
   }
 
   // ===== 手機單欄 / 雙欄切換 & 智慧搜尋建議 =====
@@ -1454,45 +1462,56 @@
     lockBodyScroll();
     pushModalHistory('detail');
 
-    await wireItemDetailInteractions(body, item, null);
-
-    $('detail-cache-btn')?.addEventListener('click', async () => {
-      await cacheSingleItem(item);
-      $('detail-cache-btn').innerHTML = ICONS.check + '<span>已離線保存</span>';
+    // 先綁定底部按鈕事件（避免圖片載入中按鈕無反應，也避免快速切換文章時舊文章監聽器誤綁到新文章！）
+    const cacheBtn = $('detail-cache-btn');
+    cacheBtn?.addEventListener('click', async () => {
+      cacheBtn.disabled = true;
+      const allOk = await cacheSingleItem(item);
+      if (cacheBtn.isConnected) {
+        cacheBtn.disabled = false;
+        if (allOk) cacheBtn.innerHTML = ICONS.check + '<span>已離線保存</span>';
+      }
       renderAll();
     });
-    $('detail-fav-btn')?.addEventListener('click', async () => {
+    const favBtn = $('detail-fav-btn');
+    favBtn?.addEventListener('click', async () => {
       await toggleFavorite(item.id);
-      $('detail-fav-btn').innerHTML = `${ICONS.heart}<span>${state.favorites.has(item.id) ? '已收藏' : (isAudio ? '收藏' : '加入最愛')}</span>`;
+      if (favBtn.isConnected) {
+        favBtn.innerHTML = `${ICONS.heart}<span>${state.favorites.has(item.id) ? '已收藏' : (isAudio ? '收藏' : '加入最愛')}</span>`;
+      }
       renderAll();
     });
-    $('detail-feature-btn')?.addEventListener('click', async () => {
-      const btn = $('detail-feature-btn');
-      btn.disabled = true;
+    const featBtn = $('detail-feature-btn');
+    featBtn?.addEventListener('click', async () => {
+      featBtn.disabled = true;
       try {
         const updated = await window.API.saveItem({ ...item, featured: !item.featured });
         item.featured = updated.featured;
         const idx = state.items.findIndex((i) => i.id === updated.id);
         if (idx >= 0) state.items[idx] = updated;
-        btn.className = isAudio
-          ? `btn ${item.featured ? 'btn-gold' : 'btn-outline'} btn-xs detail-foot-btn`
-          : `btn ${item.featured ? 'btn-gold' : 'btn-outline'} btn-sm`;
-        btn.innerHTML = `${ICONS.star}<span>${item.featured ? '已精選' : (isAudio ? '精選' : '設精選')}</span>`;
+        if (featBtn.isConnected) {
+          featBtn.className = isAudio
+            ? `btn ${item.featured ? 'btn-gold' : 'btn-outline'} btn-xs detail-foot-btn`
+            : `btn ${item.featured ? 'btn-gold' : 'btn-outline'} btn-sm`;
+          featBtn.innerHTML = `${ICONS.star}<span>${item.featured ? '已精選' : (isAudio ? '精選' : '設精選')}</span>`;
+        }
         renderAll();
         showToast(item.featured ? '已設為精選必看並置頂' : '已取消精選置頂', 'success', 1800);
       } catch (err) {
         showToast('更新失敗：' + err.message, 'error');
       } finally {
-        btn.disabled = false;
+        if (featBtn.isConnected) featBtn.disabled = false;
       }
     });
     $('detail-edit-btn')?.addEventListener('click', () => {
       closeDetailModal(true);
-      openEditorModal(item);
+      openEditorModal(item, { skipHistoryPush: true });
     });
     $('detail-delete-btn')?.addEventListener('click', async () => {
       await confirmAndDeleteItem(item);
     });
+
+    await wireItemDetailInteractions(body, item, null);
   }
 
   async function confirmAndDeleteItem(item) {
@@ -1533,6 +1552,8 @@
     const anyOpen =
       !$('detail-modal')?.classList.contains('hidden') ||
       !$('editor-modal')?.classList.contains('hidden') ||
+      !$('lightbox-modal')?.classList.contains('hidden') ||
+      !$('pdf-modal')?.classList.contains('hidden') ||
       $('tree-sidebar')?.classList.contains('open');
     if (anyOpen || !bodyLockActive) return;
     document.body.classList.remove('scroll-locked');
@@ -1575,6 +1596,8 @@
     modalEl.addEventListener('touchstart', (e) => {
       if (modalEl.classList.contains('hidden')) return;
       if (e.touches.length !== 1) return;
+      const target = e.target;
+      if (target && (target.closest('input, textarea, select, .gallery-thumbs'))) return;
       const x = e.touches[0].clientX;
       // 左手從螢幕左側邊緣（48px 內）起滑即觸發「回上一頁」手勢
       if (x > 48) return;
@@ -1604,14 +1627,25 @@
         }
       }
 
-      if (decidedHorizontal && dx > 0) {
+      if (decidedHorizontal) {
         e.preventDefault();
         lastX = curX;
-        dialog.style.transform = `translate3d(${dx}px, 0, 0)`;
-        const ratio = Math.max(0.15, 1 - dx / (window.innerWidth * 1.1));
+        const clampedDx = Math.max(0, dx);
+        dialog.style.transform = `translate3d(${clampedDx}px, 0, 0)`;
+        const ratio = Math.max(0.15, 1 - clampedDx / (window.innerWidth * 1.1));
         modalEl.style.backgroundColor = `rgba(20, 26, 23, ${(0.52 * ratio).toFixed(2)})`;
       }
     }, { passive: false });
+
+    const snapBack = () => {
+      dialog.style.transition = 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)';
+      dialog.style.transform = 'translate3d(0, 0, 0)';
+      modalEl.style.backgroundColor = '';
+      setTimeout(() => {
+        dialog.style.transition = '';
+        dialog.style.transform = '';
+      }, 210);
+    };
 
     const finishSwipe = () => {
       if (!tracking) return;
@@ -1634,23 +1668,39 @@
           onClose();
         }, 175);
       } else {
-        dialog.style.transition = 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)';
-        dialog.style.transform = 'translate3d(0, 0, 0)';
-        modalEl.style.backgroundColor = '';
-        setTimeout(() => {
-          dialog.style.transition = '';
-          dialog.style.transform = '';
-        }, 210);
+        snapBack();
       }
     };
 
     modalEl.addEventListener('touchend', finishSwipe, { passive: true });
-    modalEl.addEventListener('touchcancel', finishSwipe, { passive: true });
+    modalEl.addEventListener('touchcancel', () => {
+      if (!tracking) return;
+      tracking = false;
+      if (decidedHorizontal) {
+        decidedHorizontal = false;
+        snapBack();
+      }
+    }, { passive: true });
   }
 
   function closeDetailModal(fromPopState = false) {
-    if ($('detail-modal').classList.contains('hidden')) return;
-    $('detail-modal').classList.add('hidden');
+    const modal = $('detail-modal');
+    if (modal.classList.contains('hidden')) return;
+    // 關閉詳情頁時立刻停止所有影片與 iframe 播放，避免背景殘留聲音
+    modal.querySelectorAll('video').forEach((v) => {
+      try {
+        v.pause();
+        v.removeAttribute('src');
+        v.load();
+      } catch {}
+    });
+    modal.querySelectorAll('iframe').forEach((f) => {
+      try {
+        f.src = 'about:blank';
+        f.remove();
+      } catch {}
+    });
+    modal.classList.add('hidden');
     unlockBodyScroll();
     if (!fromPopState) popModalHistoryIfNeeded();
   }
@@ -2029,15 +2079,21 @@
       if (mainBox) {
         let touchStartX = 0;
         let touchStartY = 0;
+        let multiTouch = false;
         let didSwipe = false;
         mainBox.addEventListener('touchstart', (e) => {
+          if (e.touches.length > 1) {
+            multiTouch = true;
+            return;
+          }
+          multiTouch = false;
           touchStartX = e.touches[0].clientX;
           touchStartY = e.touches[0].clientY;
           didSwipe = false;
         }, { passive: true });
         mainBox.addEventListener('touchend', (e) => {
-          // 保留左側 48px 給「左滑回上一頁」，且僅在明確水平滑動時換圖，避免干擾 iPhone 上下捲動
-          if (touchStartX <= 48) return;
+          // 保留左側 48px 給「左滑回上一頁」，略過多指縮放，且僅在明確水平滑動時換圖
+          if (multiTouch || touchStartX <= 48) return;
           const dx = e.changedTouches[0].clientX - touchStartX;
           const dy = e.changedTouches[0].clientY - touchStartY;
           if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
@@ -2324,6 +2380,7 @@
         });
         await window.MediaViewer.openPdfViewer(rec.blob, item.title);
       } catch (err) {
+        window.MediaViewer.closePdfViewer();
         showToast('改以 Google Drive 雲端開啟 PDF', 'info', 2000);
         window.open(pdfUrl, '_blank', 'noopener,noreferrer');
       }
@@ -2416,8 +2473,10 @@
             ? `<div class="pack-toc-pills">
                  ${loaded
                    .map(
-                     (entry, idx) =>
-                       `<button type="button" class="pill" data-scroll-article="pack-art-${idx}">${idx + 1}. ${escapeHtml(entry.item.product || entry.item.title)}</button>`
+                     (entry, idx) => {
+                       const cp = entry.item.product && !String(entry.item.product).startsWith('theme:') ? entry.item.product : '';
+                       return `<button type="button" class="pill" data-scroll-article="pack-art-${idx}">${idx + 1}. ${escapeHtml(cp || entry.item.title)}</button>`;
+                     }
                    )
                    .join('')}
                </div>`
@@ -2465,7 +2524,8 @@
   // ===== 8. 手機極致友善：全螢幕 App 式編輯器 =====
   let editingTargetItem = null;
 
-  function openEditorModal(item = null) {
+  function openEditorModal(item = null, options = {}) {
+    const { skipHistoryPush = false } = options;
     editingTargetItem = item;
     const isEdit = Boolean(item);
     const editorMode = isEdit
@@ -2563,7 +2623,7 @@
 
     $('editor-modal').classList.remove('hidden');
     lockBodyScroll();
-    pushModalHistory('editor');
+    if (!skipHistoryPush) pushModalHistory('editor');
   }
 
   function closeEditorModal(fromPopState = false) {
@@ -3046,12 +3106,14 @@
       sel.addEventListener('change', async () => {
         const targetEmail = sel.dataset.wlRoleSelect;
         const newRole = sel.value === 'admin' ? 'admin' : 'guest';
+        const prevRole = newRole === 'admin' ? 'guest' : 'admin';
         sel.disabled = true;
         try {
           const updated = await window.API.addWhitelistEmail(targetEmail, newRole);
           renderWhitelistData(updated);
           showToast(`已將 ${targetEmail} 權限改為「${newRole === 'admin' ? '編輯者' : '檢視者'}」`, 'success');
         } catch (err) {
+          sel.value = prevRole;
           sel.disabled = false;
           showToast('變更權限失敗：' + err.message, 'error');
         }
@@ -3333,6 +3395,22 @@
         return;
       }
       if (modalHistoryDepth > 0) modalHistoryDepth--;
+      // 依最上層覆蓋層優先關閉，避免按下返回鍵時關掉底下的文章而把大圖/PDF 留在畫面上
+      if (!$('lightbox-modal')?.classList.contains('hidden')) {
+        window.MediaViewer?.closeLightbox();
+        if (!$('detail-modal')?.classList.contains('hidden')) pushModalHistory('detail');
+        return;
+      }
+      if (!$('pdf-modal')?.classList.contains('hidden')) {
+        window.MediaViewer?.closePdfViewer();
+        if (!$('detail-modal')?.classList.contains('hidden')) pushModalHistory('detail');
+        return;
+      }
+      if (!$('large-video-modal')?.classList.contains('hidden')) {
+        closeLargeVideoModal();
+        if (!$('editor-modal')?.classList.contains('hidden')) pushModalHistory('editor');
+        return;
+      }
       if (!$('editor-modal')?.classList.contains('hidden')) {
         closeEditorModal(true);
       } else if (!$('detail-modal')?.classList.contains('hidden')) {
@@ -3341,12 +3419,12 @@
     });
 
     // 編輯器事件 + 自動草稿暫存
-    $('editor-cancel')?.addEventListener('click', closeEditorModal);
+    $('editor-cancel')?.addEventListener('click', () => closeEditorModal());
     $('editor-form')?.addEventListener('input', saveEditorDraft);
     $('editor-form')?.addEventListener('change', saveEditorDraft);
     $('btn-clear-draft')?.addEventListener('click', () => {
       clearEditorDraft();
-      openEditorModal(null);
+      openEditorModal(null, { skipHistoryPush: true });
       showToast('已清除草稿', 'info', 1600);
     });
     $('editor-delete-btn')?.addEventListener('click', async () => {

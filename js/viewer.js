@@ -137,9 +137,12 @@
 
   // ===== PDF.js 離線翻頁閱讀器 =====
   let pdfDoc = null;
+  let pdfDocIsCached = false;
   let pdfPageNum = 1;
   let pdfScale = 1.0;
   let pdfRendering = false;
+  let pdfPendingRender = false;
+  let pdfLoadSeq = 0;
   let pdfBlobUrl = '';
   const pdfDocCache = new Map(); // 同次瀏覽記憶已開過的 PDF（重開 0 秒秒開！）
 
@@ -216,12 +219,12 @@
       openExternalBtn.rel = 'noopener';
     }
 
+    const mySeq = ++pdfLoadSeq;
     titleEl.textContent = title;
     statusEl.textContent = '正在連接 PDF...';
     statusEl.classList.remove('hidden');
     canvas.classList.add('hidden');
     modal.classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
 
     if (!window.pdfjsLib) {
       statusEl.innerHTML = 'PDF 檢視元件尚未載入，請點擊右上角按鈕檢視。';
@@ -233,8 +236,11 @@
         'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
       const cacheKey = streamUrl || '';
+      let loadedDoc = null;
+      let isCachedDoc = false;
       if (cacheKey && pdfDocCache.has(cacheKey)) {
-        pdfDoc = pdfDocCache.get(cacheKey);
+        loadedDoc = pdfDocCache.get(cacheKey);
+        isCachedDoc = true;
       } else {
         let loadingTask;
         if (isBlob) {
@@ -252,21 +258,34 @@
           throw new Error('缺少 PDF 來源');
         }
         loadingTask.onProgress = (p) => {
+          if (mySeq !== pdfLoadSeq) return;
           if (p && p.total > 0) {
             const pct = Math.min(99, Math.round((p.loaded / p.total) * 100));
             statusEl.textContent = `正在載入 PDF ${pct}%...`;
           }
         };
-        pdfDoc = await loadingTask.promise;
+        loadedDoc = await loadingTask.promise;
+        if (mySeq !== pdfLoadSeq) {
+          loadedDoc.destroy().catch(() => {});
+          return false;
+        }
         if (cacheKey) {
           if (pdfDocCache.size >= 3) {
             const oldestKey = pdfDocCache.keys().next().value;
+            const oldestDoc = pdfDocCache.get(oldestKey);
             pdfDocCache.delete(oldestKey);
+            if (oldestDoc && oldestDoc !== loadedDoc) {
+              oldestDoc.destroy().catch(() => {});
+            }
           }
-          pdfDocCache.set(cacheKey, pdfDoc);
+          pdfDocCache.set(cacheKey, loadedDoc);
+          isCachedDoc = true;
         }
       }
 
+      if (mySeq !== pdfLoadSeq) return false;
+      pdfDoc = loadedDoc;
+      pdfDocIsCached = isCachedDoc;
       pdfPageNum = 1;
       pdfScale = 1.0;
       statusEl.classList.add('hidden');
@@ -275,6 +294,7 @@
       await renderPdfPage();
       return true;
     } catch (err) {
+      if (mySeq !== pdfLoadSeq) return false;
       console.error('PDF 渲染失敗:', err);
       statusEl.textContent = '無法在頁內預覽此 PDF，請點右上角按鈕於雲端檢視。';
       throw err;
@@ -282,7 +302,11 @@
   }
 
   async function renderPdfPage() {
-    if (!pdfDoc || pdfRendering) return;
+    if (!pdfDoc) return;
+    if (pdfRendering) {
+      pdfPendingRender = true;
+      return;
+    }
     pdfRendering = true;
     try {
       const page = await pdfDoc.getPage(pdfPageNum);
@@ -309,14 +333,27 @@
       }
     } finally {
       pdfRendering = false;
+      if (pdfPendingRender && pdfDoc) {
+        pdfPendingRender = false;
+        renderPdfPage();
+      }
     }
   }
 
   function closePdfViewer() {
+    pdfLoadSeq++;
+    pdfPendingRender = false;
     const modal = document.getElementById('pdf-modal');
     modal.classList.add('hidden');
-    document.body.style.overflow = '';
+    if (pdfDoc && !pdfDocIsCached) {
+      pdfDoc.destroy().catch(() => {});
+    }
     pdfDoc = null;
+    pdfDocIsCached = false;
+    if (pdfBlobUrl) {
+      URL.revokeObjectURL(pdfBlobUrl);
+      pdfBlobUrl = '';
+    }
   }
 
   function initViewerEvents() {
@@ -479,7 +516,7 @@
         pStartY = e.touches[0].clientY;
       }, { passive: true });
       pdfStage.addEventListener('touchend', (e) => {
-        if (pMulti || pdfScale > 1.05 || !pdfDoc) return;
+        if (pMulti || pdfScale > 1.05 || !pdfDoc || pStartX <= 48) return;
         const touch = e.changedTouches[0];
         const dx = touch.clientX - pStartX;
         const dy = touch.clientY - pStartY;

@@ -299,19 +299,14 @@ function handleAuthPassword_(req) {
 }
 
 function handleVerifySession_(req) {
-  const session = verifyToken_(req.token);
+  const session = requireAuth_(req.token, false);
   if (!session) {
-    return jsonResponse_({ ok: false, error: '登入已過期，請重新登入' });
+    return jsonResponse_({ ok: false, error: '登入已過期或權限已移除，請重新登入' });
   }
-  const props = PropertiesService.getScriptProperties();
-  const ownerEmail = getOwnerEmail_(props);
-  const isOwner = Boolean(
-    session.isOwner || (ownerEmail && session.email && session.email.toLowerCase() === ownerEmail)
-  );
   return jsonResponse_({
     ok: true,
     role: session.role,
-    isOwner: isOwner,
+    isOwner: Boolean(session.isOwner),
     email: session.email || '',
     name: session.name || '',
     picture: session.picture || '',
@@ -405,10 +400,15 @@ function handleAddWhitelistEmail_(req) {
   props.setProperty('ADMIN_EMAILS', admins.join(', '));
   props.setProperty('VIEWER_EMAILS', viewers.join(', '));
 
+  const displayAdmins = admins.slice();
+  if (ownerEmail && displayAdmins.indexOf(ownerEmail) === -1) {
+    displayAdmins.unshift(ownerEmail);
+  }
+
   return jsonResponse_({
     ok: true,
     ownerEmail: ownerEmail,
-    admins: admins,
+    admins: displayAdmins,
     viewers: viewers
   });
 }
@@ -431,10 +431,15 @@ function handleRemoveWhitelistEmail_(req) {
   props.setProperty('ADMIN_EMAILS', admins.join(', '));
   props.setProperty('VIEWER_EMAILS', viewers.join(', '));
 
+  const displayAdmins = admins.slice();
+  if (ownerEmail && displayAdmins.indexOf(ownerEmail) === -1) {
+    displayAdmins.unshift(ownerEmail);
+  }
+
   return jsonResponse_({
     ok: true,
     ownerEmail: ownerEmail,
-    admins: admins,
+    admins: displayAdmins,
     viewers: viewers
   });
 }
@@ -751,6 +756,19 @@ function handleSaveItem_(req) {
       sheet.getRange(targetRowIndex, 1, 1, HEADERS.length).setValues([rowData]);
     } else {
       sheet.appendRow(rowData);
+    }
+
+    // 若管理員主動儲存某個先前曾刪除的分類，自動從 HIDDEN_CATEGORIES 解除隱藏
+    const savedCats = String(input.category || '')
+      .split(/[,，、\r\n]+/)
+      .map(function (s) { return s.trim(); })
+      .filter(Boolean);
+    if (savedCats.length > 0) {
+      const hidden = getHiddenCategories_();
+      const nextHidden = hidden.filter(function (c) { return savedCats.indexOf(c) === -1; });
+      if (nextHidden.length !== hidden.length) {
+        PropertiesService.getScriptProperties().setProperty('HIDDEN_CATEGORIES', JSON.stringify(nextHidden));
+      }
     }
 
     return jsonResponse_({
@@ -1295,7 +1313,7 @@ function rowToItem_(row) {
     id: String(row[0] || '').trim(),
     title: String(row[1] || '').trim(),
     product: String(row[2] || '').trim(),
-    category: String(row[3] || '營養保健').trim(),
+    category: String(row[3] || '').trim(),
     contentType: String(row[4] || '產品資料').trim(),
     tags: tags,
     summary: String(row[6] || '').trim(),
@@ -1369,6 +1387,22 @@ function verifyToken_(token) {
 function requireAuth_(token, requireAdmin) {
   const session = verifyToken_(token);
   if (!session) return null;
+
+  // 若為 Google 白名單帳號登入，即時重查白名單確保降級/移除立刻生效
+  if (session.email) {
+    const email = String(session.email).trim().toLowerCase();
+    const props = PropertiesService.getScriptProperties();
+    const ownerEmail = getOwnerEmail_(props);
+    const admins = parseEmailList_(props.getProperty('ADMIN_EMAILS'));
+    const viewers = parseEmailList_(props.getProperty('VIEWER_EMAILS'));
+    const isOwner = Boolean(ownerEmail && email === ownerEmail);
+    const isAdmin = isOwner || admins.indexOf(email) !== -1;
+    const isViewer = viewers.indexOf(email) !== -1;
+    if (!isAdmin && !isViewer) return null;
+    session.isOwner = isOwner;
+    session.role = isAdmin ? 'admin' : 'guest';
+  }
+
   if (requireAdmin && session.role !== 'admin') return null;
   return session;
 }
