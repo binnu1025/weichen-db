@@ -1683,13 +1683,21 @@
     }, { passive: true });
   }
 
-  // ===== 分享前挑選照片（可只勾選部分照片送到 LINE，仍維持多圖拼貼） =====
+  // 剛上傳影片的本機即時預覽 Blob URL（免等 Drive 縮圖轉檔，上傳完 0 秒可預覽）
+  const localVideoPreviewMap = new Map();
+
+  // ===== 分享前挑選照片與影片（可自由勾選要傳哪幾張照片、哪幾支影片到 LINE） =====
   function openSharePicker(item, publicContext = null) {
     const images = item.images || [];
-    if (images.length === 0) return;
+    const videos = getItemVideos(item);
+    if (images.length === 0 && videos.length === 0) return;
     document.getElementById('share-picker-modal')?.remove();
 
-    const selected = new Set(images.map((_, i) => i));
+    const selectedImgs = new Set(images.map((_, i) => i));
+    const selectedVids = new Set(videos.map((_, i) => i));
+    const hasBoth = images.length > 0 && videos.length > 0;
+    const apiKey = (window.APP_CONFIG && window.APP_CONFIG.GOOGLE_DRIVE_API_KEY || '').trim();
+
     const wrap = document.createElement('div');
     wrap.id = 'share-picker-modal';
     wrap.className = 'share-picker-backdrop';
@@ -1697,26 +1705,66 @@
       <div class="share-picker-sheet" role="dialog" aria-modal="true">
         <div class="share-picker-head">
           <div>
-            <div class="share-picker-title">選擇要分享的照片</div>
-            <div class="share-picker-sub">點照片可勾選 / 取消，依勾選順序傳送</div>
+            <div class="share-picker-title">選擇要分享的${hasBoth ? '照片與影片' : videos.length > 0 ? '影片' : '照片'}</div>
+            <div class="share-picker-sub">點縮圖即可勾選 / 取消，只傳送你選中的項目</div>
           </div>
           <button type="button" class="icon-btn" data-sp="close" aria-label="關閉">✕</button>
         </div>
         <div class="share-picker-tools">
           <button type="button" class="btn btn-outline btn-xs" data-sp="all">全選</button>
           <button type="button" class="btn btn-outline btn-xs" data-sp="none">全不選</button>
+          ${hasBoth ? '<button type="button" class="btn btn-outline btn-xs" data-sp="only-img">只選照片</button><button type="button" class="btn btn-outline btn-xs" data-sp="only-vid">只選影片</button>' : ''}
         </div>
-        <div class="share-picker-grid">
-          ${images
-            .map(
-              (u, i) => `
-            <button type="button" class="share-pick-cell is-on" data-pick-idx="${i}">
-              <img src="${escapeHtml(getFastDriveImageUrl(u, 400) || '')}" alt="" loading="lazy" data-raw="${escapeHtml(u)}" />
-              <span class="share-pick-check">✓</span>
-              <span class="share-pick-num">${i + 1}</span>
-            </button>`
-            )
-            .join('')}
+        <div class="share-picker-scroll">
+          ${
+            images.length > 0
+              ? `${hasBoth ? `<div class="share-picker-sec-label">📷 照片（${images.length} 張）</div>` : ''}
+                 <div class="share-picker-grid">
+                   ${images
+                     .map(
+                       (u, i) => `
+                     <button type="button" class="share-pick-cell is-on" data-pick-img="${i}">
+                       <img src="${escapeHtml(getFastDriveImageUrl(u, 400) || '')}" alt="" loading="lazy" data-raw="${escapeHtml(u)}" />
+                       <span class="share-pick-check">✓</span>
+                       <span class="share-pick-num">${i + 1}</span>
+                     </button>`
+                     )
+                     .join('')}
+                 </div>`
+              : ''
+          }
+          ${
+            videos.length > 0
+              ? `<div class="share-picker-sec-label">🎬 影片（${videos.length} 支）</div>
+                 <div class="share-picker-grid">
+                   ${videos
+                     .map((vUrl, i) => {
+                       const yt = extractYouTubeId(vUrl);
+                       const gd = !yt ? window.API.extractDriveId(vUrl) : '';
+                       const thumb = yt
+                         ? `https://i.ytimg.com/vi/${escapeHtml(yt)}/hqdefault.jpg`
+                         : gd
+                         ? `https://lh3.googleusercontent.com/d/${escapeHtml(gd)}=w400`
+                         : '';
+                       const streamFallback = gd && apiKey
+                         ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(gd)}?alt=media&key=${encodeURIComponent(apiKey)}`
+                         : '';
+                       return `
+                       <button type="button" class="share-pick-cell share-pick-vid is-on" data-pick-vid="${i}">
+                         ${
+                           thumb
+                             ? `<img src="${thumb}" alt="" loading="lazy" data-vid-fallback="${escapeHtml(streamFallback)}" />`
+                             : '<div class="share-vid-placeholder">🎬</div>'
+                         }
+                         <span class="share-pick-play">▶</span>
+                         <span class="share-pick-check">✓</span>
+                         <span class="share-pick-num">影片 ${i + 1}</span>
+                       </button>`;
+                     })
+                     .join('')}
+                 </div>`
+              : ''
+          }
         </div>
         <div class="share-picker-foot">
           <button type="button" class="btn btn-line btn-block" data-sp="go">${ICONS.share}<span></span></button>
@@ -1724,7 +1772,7 @@
       </div>`;
     document.body.appendChild(wrap);
 
-    // 已離線快取或無法走 CDN 的圖改用本機 Blob 顯示縮圖
+    // 照片縮圖快取/備援
     wrap.querySelectorAll('img[data-raw]').forEach((img) => {
       const raw = img.dataset.raw;
       const key = window.OfflineDB.normalizeFileKey(raw);
@@ -1735,14 +1783,42 @@
       else img.onerror = fallback;
     });
 
+    // 影片縮圖若 Drive 還在轉檔，退回原生 <video> 首幀
+    wrap.querySelectorAll('img[data-vid-fallback]').forEach((img) => {
+      img.onerror = () => {
+        const stream = img.dataset.vidFallback;
+        if (stream) {
+          const v = document.createElement('video');
+          v.src = stream + '#t=0.5';
+          v.muted = true;
+          v.playsInline = true;
+          v.preload = 'metadata';
+          img.replaceWith(v);
+        } else {
+          const ph = document.createElement('div');
+          ph.className = 'share-vid-placeholder';
+          ph.textContent = '🎬';
+          img.replaceWith(ph);
+        }
+      };
+    });
+
     const goBtn = wrap.querySelector('[data-sp="go"]');
     const refresh = () => {
-      wrap.querySelectorAll('[data-pick-idx]').forEach((cell) => {
-        cell.classList.toggle('is-on', selected.has(Number(cell.dataset.pickIdx)));
+      wrap.querySelectorAll('[data-pick-img]').forEach((cell) => {
+        cell.classList.toggle('is-on', selectedImgs.has(Number(cell.dataset.pickImg)));
       });
-      goBtn.querySelector('span').textContent =
-        selected.size > 0 ? `分享 ${selected.size} 張到 LINE` : '請至少勾選 1 張';
-      goBtn.disabled = selected.size === 0;
+      wrap.querySelectorAll('[data-pick-vid]').forEach((cell) => {
+        cell.classList.toggle('is-on', selectedVids.has(Number(cell.dataset.pickVid)));
+      });
+      const ic = selectedImgs.size;
+      const vc = selectedVids.size;
+      let label = '請至少勾選 1 個項目';
+      if (ic > 0 && vc > 0) label = `分享 ${ic} 張照片＋${vc} 支影片到 LINE`;
+      else if (ic > 0) label = `分享 ${ic} 張照片到 LINE`;
+      else if (vc > 0) label = `分享 ${vc} 支影片到 LINE`;
+      goBtn.querySelector('span').textContent = label;
+      goBtn.disabled = ic + vc === 0;
     };
     const close = () => wrap.remove();
 
@@ -1751,26 +1827,52 @@
     });
     wrap.querySelector('[data-sp="close"]').addEventListener('click', close);
     wrap.querySelector('[data-sp="all"]').addEventListener('click', () => {
-      images.forEach((_, i) => selected.add(i));
+      images.forEach((_, i) => selectedImgs.add(i));
+      videos.forEach((_, i) => selectedVids.add(i));
       refresh();
     });
     wrap.querySelector('[data-sp="none"]').addEventListener('click', () => {
-      selected.clear();
+      selectedImgs.clear();
+      selectedVids.clear();
       refresh();
     });
-    wrap.querySelectorAll('[data-pick-idx]').forEach((cell) => {
+    wrap.querySelector('[data-sp="only-img"]')?.addEventListener('click', () => {
+      images.forEach((_, i) => selectedImgs.add(i));
+      selectedVids.clear();
+      refresh();
+    });
+    wrap.querySelector('[data-sp="only-vid"]')?.addEventListener('click', () => {
+      selectedImgs.clear();
+      videos.forEach((_, i) => selectedVids.add(i));
+      refresh();
+    });
+    wrap.querySelectorAll('[data-pick-img]').forEach((cell) => {
       cell.addEventListener('click', () => {
-        const i = Number(cell.dataset.pickIdx);
-        if (selected.has(i)) selected.delete(i);
-        else selected.add(i);
+        const i = Number(cell.dataset.pickImg);
+        if (selectedImgs.has(i)) selectedImgs.delete(i);
+        else selectedImgs.add(i);
+        refresh();
+      });
+    });
+    wrap.querySelectorAll('[data-pick-vid]').forEach((cell) => {
+      cell.addEventListener('click', () => {
+        const i = Number(cell.dataset.pickVid);
+        if (selectedVids.has(i)) selectedVids.delete(i);
+        else selectedVids.add(i);
         refresh();
       });
     });
     goBtn.addEventListener('click', () => {
-      if (selected.size === 0) return;
-      const picked = images.filter((_, i) => selected.has(i));
+      if (selectedImgs.size + selectedVids.size === 0) return;
+      const pickedImgs = images.filter((_, i) => selectedImgs.has(i));
+      const pickedVids = videos.filter((_, i) => selectedVids.has(i));
       close();
-      window.ShareHelper.shareMediaToLine(item, { publicContext, onNotify: showToast, selectedUrls: picked });
+      window.ShareHelper.shareMediaToLine(item, {
+        publicContext,
+        onNotify: showToast,
+        selectedUrls: pickedImgs,
+        selectedVideos: pickedVids
+      });
     });
 
     refresh();
@@ -2043,7 +2145,15 @@
                <div class="detail-share-title">一鍵分享到 LINE（免先下載到相簿）</div>
                <div class="detail-share-btns">
                  <button class="btn btn-line btn-sm" data-detail-act="share-media" type="button">
-                   ${ICONS.share}<span>直接分享${imgCount > 0 ? `照片(${imgCount}張)＋文案` : '圖文'}到 LINE</span>
+                   ${ICONS.share}<span>直接分享${
+                     imgCount > 0 && videos.length > 0
+                       ? `照片(${imgCount})＋影片(${videos.length})`
+                       : imgCount > 0
+                       ? `照片(${imgCount}張)＋文案`
+                       : videos.length > 0
+                       ? `影片(${videos.length}支)＋文案`
+                       : '圖文'
+                   }到 LINE</span>
                  </button>
                  ${
                    !isPublicView && item.allowShare
@@ -2486,7 +2596,8 @@
       window.open(item.videoUrl, '_blank', 'noopener,noreferrer');
     });
     container.querySelector('[data-detail-act="share-media"]')?.addEventListener('click', () => {
-      if ((item.images || []).length > 1) {
+      const totalMedia = (item.images || []).length + getItemVideos(item).length;
+      if (totalMedia > 1) {
         openSharePicker(item, publicContext);
         return;
       }
@@ -2966,25 +3077,99 @@
       list.innerHTML = '';
       return;
     }
+    const apiKey = (window.APP_CONFIG && window.APP_CONFIG.GOOGLE_DRIVE_API_KEY || '').trim();
     list.innerHTML = state.editingVideos
       .map((u, idx) => {
-        const isYt = Boolean(extractYouTubeId(u));
-        const isDrive = Boolean(window.API.extractDriveId(u));
-        const sourceLabel = isYt ? 'YouTube 影片' : isDrive ? 'Google Drive 影片' : u;
+        const yt = extractYouTubeId(u);
+        const gd = !yt ? window.API.extractDriveId(u) : '';
+        const localUrl = localVideoPreviewMap.get(u) || '';
+        const streamUrl = localUrl || (gd && apiKey ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(gd)}?alt=media&key=${encodeURIComponent(apiKey)}` : '');
+        const thumbSrc = yt
+          ? `https://i.ytimg.com/vi/${escapeHtml(yt)}/hqdefault.jpg`
+          : gd
+          ? `https://lh3.googleusercontent.com/d/${escapeHtml(gd)}=w320`
+          : '';
+        const sourceLabel = yt ? 'YouTube 影片' : gd ? 'Google Drive 影片' : u;
         return `
-        <div class="edit-video-row">
-          <div class="edit-video-meta">
-            <span class="edit-video-badge">影片 ${idx + 1}</span>
-            <span class="edit-video-label" title="${escapeHtml(u)}">${escapeHtml(sourceLabel)}</span>
+        <div class="edit-video-card" data-vcard-idx="${idx}">
+          <div class="edit-video-row">
+            <div class="edit-video-meta">
+              <button type="button" class="edit-video-thumb" data-vpreview-idx="${idx}" title="點擊預覽播放">
+                ${
+                  localUrl
+                    ? `<video src="${escapeHtml(localUrl)}#t=0.2" muted playsinline preload="metadata"></video>`
+                    : thumbSrc
+                    ? `<img src="${thumbSrc}" alt="" loading="lazy" data-vthumb-stream="${escapeHtml(streamUrl)}" />`
+                    : '<span>🎬</span>'
+                }
+                <span class="edit-video-thumb-play">▶</span>
+              </button>
+              <div class="edit-video-text">
+                <span class="edit-video-badge">影片 ${idx + 1}</span>
+                <span class="edit-video-label" title="${escapeHtml(u)}">${escapeHtml(sourceLabel)}</span>
+              </div>
+            </div>
+            <div class="edit-video-ctrls">
+              <button type="button" class="btn btn-outline btn-xs" data-vpreview-idx="${idx}" title="預覽影片">預覽</button>
+              ${idx > 0 ? `<button type="button" class="edit-order-btn" data-vmove-idx="${idx}" data-vmove-dir="-1" title="往前移">‹</button>` : ''}
+              ${idx < state.editingVideos.length - 1 ? `<button type="button" class="edit-order-btn" data-vmove-idx="${idx}" data-vmove-dir="1" title="往後移">›</button>` : ''}
+              <button type="button" class="edit-order-btn" data-vremove-idx="${idx}" title="移除此影片">✕</button>
+            </div>
           </div>
-          <div class="edit-video-ctrls">
-            ${idx > 0 ? `<button type="button" class="edit-order-btn" data-vmove-idx="${idx}" data-vmove-dir="-1" title="往前移">‹</button>` : ''}
-            ${idx < state.editingVideos.length - 1 ? `<button type="button" class="edit-order-btn" data-vmove-idx="${idx}" data-vmove-dir="1" title="往後移">›</button>` : ''}
-            <button type="button" class="edit-order-btn" data-vremove-idx="${idx}" title="移除此影片">✕</button>
-          </div>
+          <div class="edit-video-preview-slot hidden" data-vslot-idx="${idx}"></div>
         </div>`;
       })
       .join('');
+
+    // 若新上傳的 Drive 縮圖尚未轉檔好，自動用原生 <video> 首幀補上縮圖
+    list.querySelectorAll('img[data-vthumb-stream]').forEach((img) => {
+      img.onerror = () => {
+        const stream = img.dataset.vthumbStream;
+        if (stream) {
+          const v = document.createElement('video');
+          v.src = stream + '#t=0.5';
+          v.muted = true;
+          v.playsInline = true;
+          v.preload = 'metadata';
+          img.replaceWith(v);
+        } else {
+          img.replaceWith(Object.assign(document.createElement('span'), { textContent: '🎬' }));
+        }
+      };
+    });
+
+    // 點「預覽」或點縮圖即可在編輯器內直接展開播放驗證影片！
+    list.querySelectorAll('[data-vpreview-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.vpreviewIdx);
+        const slot = list.querySelector(`[data-vslot-idx="${idx}"]`);
+        if (!slot) return;
+        const isOpen = !slot.classList.contains('hidden');
+        if (isOpen) {
+          slot.querySelectorAll('video').forEach((v) => { try { v.pause(); } catch {} });
+          slot.innerHTML = '';
+          slot.classList.add('hidden');
+          return;
+        }
+        const u = state.editingVideos[idx];
+        const yt = extractYouTubeId(u);
+        const gd = !yt ? window.API.extractDriveId(u) : '';
+        const localUrl = localVideoPreviewMap.get(u) || '';
+        slot.classList.remove('hidden');
+        if (localUrl) {
+          slot.innerHTML = `<video class="edit-inline-video" controls autoplay playsinline src="${escapeHtml(localUrl)}"></video>`;
+        } else if (gd && apiKey) {
+          const sUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(gd)}?alt=media&key=${encodeURIComponent(apiKey)}`;
+          slot.innerHTML = `<video class="edit-inline-video" controls autoplay playsinline src="${sUrl}"></video>`;
+        } else if (yt) {
+          slot.innerHTML = `<div class="video-aspect"><iframe src="https://www.youtube.com/embed/${escapeHtml(yt)}?rel=0&autoplay=1" allow="autoplay; fullscreen" allowfullscreen></iframe></div>`;
+        } else if (gd) {
+          slot.innerHTML = `<div class="video-aspect"><iframe src="https://drive.google.com/file/d/${escapeHtml(gd)}/preview" allow="autoplay; fullscreen" allowfullscreen></iframe></div>`;
+        } else {
+          slot.innerHTML = `<a class="btn btn-outline btn-xs" href="${escapeHtml(u)}" target="_blank" rel="noopener">開啟影片連結</a>`;
+        }
+      });
+    });
 
     list.querySelectorAll('[data-vmove-idx]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -3624,6 +3809,9 @@
             },
             { categoryName, folderName, mediaType: 'video' }
           );
+          try {
+            localVideoPreviewMap.set(uploaded.driveUrl, URL.createObjectURL(file));
+          } catch {}
           state.editingVideos.push(uploaded.driveUrl);
           renderEditingVideos();
           saveEditorDraft();

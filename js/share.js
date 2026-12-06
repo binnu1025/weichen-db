@@ -36,11 +36,13 @@
     return `✨ ${item.title}`;
   }
 
-  function buildShareText(item) {
+  function buildShareText(item, overrideVideos = null) {
     const parts = [buildDisplayTitle(item)];
 
     if (item.summary) parts.push('\n' + item.summary.trim());
-    const videos = Array.isArray(item.videos) && item.videos.length > 0
+    const videos = Array.isArray(overrideVideos)
+      ? overrideVideos
+      : Array.isArray(item.videos) && item.videos.length > 0
       ? item.videos
       : item.videoUrl ? [item.videoUrl] : [];
     if (videos.length === 1) {
@@ -92,21 +94,29 @@
    */
   async function shareMediaToLine(item, options = {}) {
     const { publicContext = null, onNotify = () => {} } = options;
-    const shareText = buildShareText(item);
+    const hasExplicitImages = Array.isArray(options.selectedUrls);
+    const hasExplicitVideos = Array.isArray(options.selectedVideos);
 
-    // 先順手把文案複製到剪貼簿（因為部分手機 LINE 收圖片時不會同時貼上長文字）
-    const copied = await copyText(shareText);
+    const mediaUrls = hasExplicitImages
+      ? [...options.selectedUrls]
+      : [...(item.images || [])];
+    const videoUrls = hasExplicitVideos
+      ? [...options.selectedVideos]
+      : (Array.isArray(item.videos) && item.videos.length > 0
+          ? [...item.videos]
+          : item.videoUrl ? [item.videoUrl] : []);
 
-    const mediaUrls =
-      Array.isArray(options.selectedUrls) && options.selectedUrls.length > 0
-        ? [...options.selectedUrls]
-        : [...(item.images || [])];
-    if (mediaUrls.length === 0 && item.pdfUrl) {
+    if (!hasExplicitImages && !hasExplicitVideos && mediaUrls.length === 0 && videoUrls.length === 0 && item.pdfUrl) {
       mediaUrls.push(item.pdfUrl);
     }
 
-    // 若無圖片與 PDF，直接用 LINE 分享文字與連結
-    if (mediaUrls.length === 0) {
+    const shareText = buildShareText(item, hasExplicitVideos ? videoUrls : null);
+
+    // 先順手把文案複製到剪貼簿（因為部分手機 LINE 收圖片/影片時不會同時貼上長文字）
+    const copied = await copyText(shareText);
+
+    // 若無照片、影片與 PDF，直接用 LINE 分享文字與連結
+    if (mediaUrls.length === 0 && videoUrls.length === 0) {
       if (navigator.share) {
         try {
           await navigator.share({ title: item.title, text: shareText });
@@ -120,9 +130,18 @@
       return;
     }
 
-    // 準備檔案物件 (File[])
-    onNotify('正在準備照片/檔案分享給 LINE...', 'info');
+    // 準備檔案物件 (File[])：包含所選照片與 Google Drive 影片
+    const prepLabel =
+      mediaUrls.length > 0 && videoUrls.length > 0
+        ? `正在準備 ${mediaUrls.length} 張照片與 ${videoUrls.length} 支影片分享給 LINE...`
+        : videoUrls.length > 0
+        ? `正在準備 ${videoUrls.length} 支影片分享給 LINE...`
+        : '正在準備照片/檔案分享給 LINE...';
+    onNotify(prepLabel, 'info', 3000);
+
     const files = [];
+    const cleanProd = getCleanProduct(item);
+
     for (let i = 0; i < mediaUrls.length; i++) {
       try {
         const rec = await window.API.fetchFileBlob(mediaUrls[i], { publicContext });
@@ -131,21 +150,40 @@
           : (rec.mimeType || '').includes('png')
           ? 'png'
           : 'jpg';
-        const cleanProd = getCleanProduct(item);
         const safeName = (rec.fileName && rec.fileName.includes('.'))
           ? rec.fileName
           : `${cleanProd || item.title}_${i + 1}.${ext}`.replace(/[\\/:*?"<>|]/g, '_');
         files.push(new File([rec.blob], safeName, { type: rec.mimeType || 'image/jpeg' }));
       } catch (err) {
-        console.warn('準備分享檔案失敗:', err);
+        console.warn('準備分享照片失敗:', err);
       }
     }
 
-    // 呼叫手機原生分享（可一次帶入多張照片或 PDF 直接選 LINE！）
+    const apiKey = (window.APP_CONFIG && window.APP_CONFIG.GOOGLE_DRIVE_API_KEY || '').trim();
+    for (let i = 0; i < videoUrls.length; i++) {
+      const vUrl = videoUrls[i];
+      const gd = window.API && window.API.extractDriveId ? window.API.extractDriveId(vUrl) : '';
+      if (!gd || !apiKey) continue; // YouTube 連結維持在文案中分享
+      try {
+        const res = await fetch(
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(gd)}?alt=media&key=${encodeURIComponent(apiKey)}`
+        );
+        if (!res.ok) continue;
+        const blob = await res.blob();
+        const mime = blob.type && blob.type.startsWith('video/') ? blob.type : 'video/mp4';
+        const ext = mime.includes('quicktime') ? 'mov' : mime.includes('webm') ? 'webm' : 'mp4';
+        const safeName = `${cleanProd || item.title}_影片${i + 1}.${ext}`.replace(/[\\/:*?"<>|]/g, '_');
+        files.push(new File([blob], safeName, { type: mime }));
+      } catch (err) {
+        console.warn('準備分享影片檔案失敗，將保留連結分享:', err);
+      }
+    }
+
+    // 呼叫手機原生分享（可一次帶入所選照片與影片直接選 LINE！）
     if (files.length > 0 && navigator.canShare && navigator.canShare({ files })) {
       try {
         if (copied) {
-          onNotify('已複製文案！請在選單點「LINE」送出照片，貼上即可帶入故事', 'success');
+          onNotify('已複製文案！請在選單點「LINE」送出，貼上即可帶入故事', 'success');
         }
         await navigator.share({
           title: item.title,
