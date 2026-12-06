@@ -1956,6 +1956,26 @@ mark {
     margin: 16px;
     border-radius: 22px;
   }
+
+  /* 手機與平板（≤900px，含 Samsung Tab）單欄 / 雙欄切換同步生效 */
+  .story-wall-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .story-wall-grid.mobile-two-col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .story-wall-grid.mobile-two-col .story-cover { aspect-ratio: 1 / 1; }
+  .story-wall-grid.mobile-two-col .story-title {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .story-wall-grid.mobile-two-col .story-excerpt,
+  .story-wall-grid.mobile-two-col .story-tags,
+  .story-wall-grid.mobile-two-col [data-action="share-link"] { display: none; }
 }
 
 @media (max-width: 560px) {
@@ -1968,27 +1988,13 @@ mark {
   .feed-controls { margin-bottom: 12px; }
   .pills-scroll { padding: 8px 0 0; gap: 6px; }
   .pill { padding: 5px 12px; font-size: 0.81rem; }
-  .story-wall-grid { grid-template-columns: 1fr; gap: 16px; }
-  .story-wall-grid.mobile-two-col {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
+  .story-wall-grid.mobile-two-col { gap: 10px; }
   .story-wall-grid.mobile-two-col .story-card { border-radius: 15px; }
-  .story-wall-grid.mobile-two-col .story-cover { aspect-ratio: 1 / 1; }
   .story-wall-grid.mobile-two-col .editorial-quote-cover { padding: 12px; }
   .story-wall-grid.mobile-two-col .editorial-quote-mark { font-size: 1.7rem; }
   .story-wall-grid.mobile-two-col .editorial-quote-excerpt { font-size: 0.78rem; -webkit-line-clamp: 3; }
   .story-wall-grid.mobile-two-col .story-body { padding: 10px 10px 8px; gap: 5px; }
-  .story-wall-grid.mobile-two-col .story-title {
-    font-size: 0.86rem;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-  .story-wall-grid.mobile-two-col .story-excerpt,
-  .story-wall-grid.mobile-two-col .story-tags,
-  .story-wall-grid.mobile-two-col [data-action="share-link"] { display: none; }
+  .story-wall-grid.mobile-two-col .story-title { font-size: 0.86rem; }
   .story-wall-grid.mobile-two-col .story-actions { padding: 7px 9px 8px; }
   .story-wall-grid.mobile-two-col .badge { font-size: 0.66rem; padding: 2px 7px; }
   .story-wall-grid.mobile-two-col .mini-ico-btn { width: 28px; height: 28px; }
