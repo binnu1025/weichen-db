@@ -2142,23 +2142,24 @@
       ${
         !isAudio
           ? `<div class="detail-share-panel">
-               <div class="detail-share-title">一鍵分享到 LINE（免先下載到相簿）</div>
+               <div class="detail-share-title">分享這篇資料</div>
+               <div class="detail-share-hint">發送圖片／影片時會自動複製文字，在 LINE 送出後直接「貼上」即可帶入文案</div>
                <div class="detail-share-btns">
                  <button class="btn btn-line btn-sm" data-detail-act="share-media" type="button">
-                   ${ICONS.share}<span>直接分享${
+                   ${ICONS.share}<span>${
                      imgCount > 0 && videos.length > 0
-                       ? `照片(${imgCount})＋影片(${videos.length})`
+                       ? `發送照片(${imgCount})／影片(${videos.length})`
                        : imgCount > 0
-                       ? `照片(${imgCount}張)＋文案`
+                       ? `發送圖片到 LINE (${imgCount}張)`
                        : videos.length > 0
-                       ? `影片(${videos.length}支)＋文案`
-                       : '圖文'
-                   }到 LINE</span>
+                       ? `發送影片到 LINE (${videos.length}支)`
+                       : '發送文字到 LINE'
+                   }</span>
                  </button>
                  ${
                    !isPublicView && item.allowShare
-                     ? `<button class="btn btn-line-outline btn-sm" data-detail-act="share-link" type="button">${ICONS.link}<span>分享單篇免密碼連結</span></button>
-                        <button class="btn btn-outline btn-sm" data-detail-act="copy-link" type="button">${ICONS.copy}<span>複製連結</span></button>`
+                     ? `<button class="btn btn-line-outline btn-sm" data-detail-act="share-link" type="button">${ICONS.link}<span>分享整篇圖文網頁</span></button>
+                        <button class="btn btn-outline btn-sm" data-detail-act="copy-link" type="button">${ICONS.copy}<span>複製網址</span></button>`
                      : !isPublicView
                      ? `<span class="badge badge-muted">${ICONS.lock} 此篇僅限內部檢視</span>`
                      : ''
